@@ -50,7 +50,8 @@ Menus: W/S or arrows to move, A/D to change, Enter to select, Esc to go back.
 ## Features
 
 - **Best of 3:** 99-second rounds; a timeout goes to whoever has more HP.
-- **Difficulty:** easy, normal and hard change the CPU's reaction time (12, 7 or 4 frames), block chance, aggression and whiff punishing.
+- **Difficulty:** easy, normal and hard change the CPU's reaction time (16, 8 or 4 frames), block chance, aggression, whiff punishing and damage (0.7x, 0.9x or 1x).
+- **Training mode:** pick a fighter and practice on an idle dummy. HP refills, the ultimate is always ready, and nothing is recorded.
 - **Tutorial:** forced on first launch, replayable from the menu. 11 steps: walk, jump, crouch, all 4 attacks, blocking, charging and using the ultimate.
 - **Controls guide:** in the menu.
 - **Stages:** Chinatown Nights is playable. Underground Ring and Hell Gate appear in stage select with previews, locked as "Coming soon".

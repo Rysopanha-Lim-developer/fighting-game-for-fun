@@ -9,12 +9,13 @@ interface AIParams {
   aggro: number; // chance to walk in when out of range
   ult: number; // chance to fire a ready ultimate when close
   punish: number; // chance to counter-hit an enemy stuck in recovery
+  dmg: number; // CPU damage multiplier
 }
 
 const PARAMS: Record<Difficulty, AIParams> = {
-  easy: { think: 30, reaction: 12, block: 0.3, attack: 0.35, aggro: 0.4, ult: 0.3, punish: 0 },
-  normal: { think: 16, reaction: 7, block: 0.55, attack: 0.55, aggro: 0.6, ult: 0.6, punish: 0.35 },
-  hard: { think: 7, reaction: 4, block: 0.8, attack: 0.75, aggro: 0.75, ult: 0.9, punish: 0.85 },
+  easy: { think: 40, reaction: 16, block: 0.12, attack: 0.25, aggro: 0.35, ult: 0.2, punish: 0, dmg: 0.7 },
+  normal: { think: 18, reaction: 8, block: 0.45, attack: 0.5, aggro: 0.55, ult: 0.5, punish: 0.25, dmg: 0.9 },
+  hard: { think: 7, reaction: 4, block: 0.8, attack: 0.75, aggro: 0.75, ult: 0.9, punish: 0.85, dmg: 1 },
 };
 
 interface Plan { dir: 'toward' | 'away' | null; down: boolean; up: boolean; attack: Action | null; frames: number }
@@ -24,6 +25,7 @@ export class AI {
   private p: AIParams;
   private plan: Plan = { ...IDLE, frames: 30 };
   private reach: number;
+  get dmg() { return this.p.dmg; }
 
   constructor(private me: Fighter, private opp: Fighter, difficulty: Difficulty) {
     this.p = PARAMS[difficulty];

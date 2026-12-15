@@ -37,7 +37,7 @@ export class CharSelectScene implements Scene {
   private sel = 0;
   private fighters = ROSTER.map((d) => new Fighter(d, 0, 1));
 
-  constructor(private toMenu: () => void) {}
+  constructor(private toMenu: () => void, private training = false) {}
 
   update() {
     this.fighters.forEach((f) => f.t++);
@@ -49,13 +49,14 @@ export class CharSelectScene implements Scene {
       const me = ROSTER[this.sel];
       const others = ROSTER.filter((d) => d !== me);
       const cpu = others[Math.floor(Math.random() * others.length)];
-      game.go(new StageSelectScene(me, cpu, this.toMenu));
+      if (this.training) game.go(new MatchScene({ p1: me, p2: cpu, stage: chinatown, training: true, onExit: this.toMenu }));
+      else game.go(new StageSelectScene(me, cpu, this.toMenu));
     }
   }
 
   draw(ctx: CanvasRenderingContext2D) {
     backdrop(ctx);
-    text(ctx, 'CHOOSE YOUR FIGHTER', W / 2, 8, { size: 2, color: '#ffd040', align: 'center' });
+    text(ctx, this.training ? 'TRAINING: CHOOSE FIGHTER' : 'CHOOSE YOUR FIGHTER', W / 2, 8, { size: 2, color: '#ffd040', align: 'center' });
     this.fighters.forEach((f, i) => {
       const x = 12 + i * 92;
       const sel = i === this.sel;

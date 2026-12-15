@@ -28,7 +28,7 @@ const cycleDifficulty = (dir: number) => {
 
 export class MenuScene implements Scene {
   private static sel = 0; // remembered between visits
-  private items = ['FIGHT', 'DIFFICULTY', 'TUTORIAL', 'CONTROLS', 'RECORDS'];
+  private items = ['FIGHT', 'DIFFICULTY', 'TRAINING', 'TUTORIAL', 'CONTROLS', 'RECORDS'];
 
   update() {
     const n = this.items.length;
@@ -40,9 +40,10 @@ export class MenuScene implements Scene {
       switch (MenuScene.sel) {
         case 0: game.go(new CharSelectScene(toMenu)); break;
         case 1: cycleDifficulty(1); break;
-        case 2: startTutorial(); break;
-        case 3: game.go(new ControlsScene()); break;
-        case 4: game.go(new RecordsScene()); break;
+        case 2: game.go(new CharSelectScene(toMenu, true)); break;
+        case 3: startTutorial(); break;
+        case 4: game.go(new ControlsScene()); break;
+        case 5: game.go(new RecordsScene()); break;
       }
     }
   }
@@ -58,7 +59,7 @@ export class MenuScene implements Scene {
     this.items.forEach((item, i) => {
       const sel = MenuScene.sel === i;
       const label = i === 1 ? `DIFFICULTY  < ${game.difficulty.toUpperCase()} >` : item;
-      const y = 110 + i * 17;
+      const y = 106 + i * 16;
       if (sel) rect(ctx, W / 2 - 90, y - 3, 180, 15, 'rgba(200,30,40,0.45)');
       text(ctx, label, W / 2, y, { size: 2, color: sel ? '#ffd040' : '#a89098', align: 'center' });
     });

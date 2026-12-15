@@ -20,8 +20,11 @@ export interface MatchOpts {
   p2: FighterDef;
   stage: Stage;
   tutorial?: boolean;
+  training?: boolean; // idle dummy, endless HP, ultimate always ready
   onExit: () => void;
 }
+
+const IDLE_INTENT: Intent = { left: false, right: false, up: false, down: false, attack: null };
 
 function playerIntent(): Intent {
   return {
@@ -52,6 +55,9 @@ export class MatchScene implements Scene {
   private particles: Particle[] = [];
   private paused = false;
   private pauseSel = 0;
+
+  /** Tutorial and training: nobody can lose, no timer, no records. */
+  private get practice() { return !!this.tut || !!this.opts.training; }
 
   constructor(private opts: MatchOpts) {
     this.tut = opts.tutorial ? new Tutorial() : null;
@@ -128,7 +134,7 @@ export class MatchScene implements Scene {
     const { p1, p2 } = this;
     this.events = [];
     p1.update(playerIntent(), p2);
-    p2.update(this.tut ? this.tut.dummyIntent(p1, p2) : this.ai.intent(), p1);
+    p2.update(this.tut ? this.tut.dummyIntent(p1, p2) : this.opts.training ? IDLE_INTENT : this.ai.intent(), p1);
     for (const p of [p1, p2]) {
       if (p.state === 'ult' && p.t === 0) {
         this.freeze = 45;
@@ -143,10 +149,10 @@ export class MatchScene implements Scene {
     hits.forEach((h) => h?.());
     for (const p of [p1, p2]) if (p.state === 'ult') this.ultFx(p);
 
-    if (this.tut) {
-      // practice mode: nobody can lose, the timer never runs
+    if (this.practice) {
       for (const p of [p1, p2]) if (p.hp < 400) p.hp = p.def.maxHp;
-      this.tut.update(p1, p2, this.events);
+      if (this.opts.training && p1.state !== 'ult') p1.meter = 100;
+      this.tut?.update(p1, p2, this.events);
       return;
     }
 
@@ -169,11 +175,12 @@ export class MatchScene implements Scene {
     const isUlt = a.state === 'ult';
     const hits = isUlt ? (m as UltDef).hits : 1;
     const blocked = b.canBlock;
-    const base = Math.round((m.damage / hits) * a.def.dmg);
+    const cpuScale = a === this.p2 && !this.practice ? this.ai.dmg : 1;
+    const base = Math.round((m.damage / hits) * a.def.dmg * cpuScale);
     return () => {
       a.hitsDone++;
       const r = resolveHit(m, base, blocked, isUlt);
-      b.takeHit(a, m, r.damage, blocked);
+      b.takeHit(a, m, this.practice ? Math.min(r.damage, b.hp - 1) : r.damage, blocked); // practice: never KO
       a.meter = Math.min(100, a.meter + r.meterGain);
       this.events.push({ byPlayer: a === this.p1, action, blocked });
       this.hitstop = isUlt ? (hits > 1 ? 4 : 10) : m.heavy ? 8 : 5;
@@ -297,6 +304,7 @@ export class MatchScene implements Scene {
 
     this.drawHud(ctx);
     if (this.tut) this.drawTutorial(ctx);
+    else if (this.opts.training) this.drawTraining(ctx);
     else this.drawBanners(ctx);
     if (this.paused) this.drawPause(ctx);
   }
@@ -319,9 +327,9 @@ export class MatchScene implements Scene {
     bar(W - 164, this.p2, this.shownHp[1], false);
     const youName = game.profile?.username ?? 'P1';
     text(ctx, `${this.p1.def.name} (${youName})`, 14, 22, { color: '#f3e6b0' });
-    text(ctx, (this.tut ? 'DUMMY ' : 'CPU ') + this.p2.def.name, W - 14, 22, { color: '#f3e6b0', align: 'right' });
+    text(ctx, (this.practice ? 'DUMMY ' : 'CPU ') + this.p2.def.name, W - 14, 22, { color: '#f3e6b0', align: 'right' });
 
-    if (!this.tut) {
+    if (!this.practice) {
       for (let i = 0; i < 2; i++) { // round win pips
         rect(ctx, 150 - i * 8, 22, 5, 5, '#000');
         if (this.wins[0] > i) rect(ctx, 151 - i * 8, 23, 3, 3, '#f0c040');
@@ -332,7 +340,7 @@ export class MatchScene implements Scene {
 
     rect(ctx, W / 2 - 15, 6, 30, 18, '#000');
     rect(ctx, W / 2 - 14, 7, 28, 16, '#2a1018');
-    const clock = this.tut ? '--' : String(Math.ceil(this.timer / 60)).padStart(2, '0');
+    const clock = this.practice ? '--' : String(Math.ceil(this.timer / 60)).padStart(2, '0');
     text(ctx, clock, W / 2, 9, { size: 2, color: '#f3e6b0', align: 'center' });
 
     const meter = (x: number, f: Fighter, flip: boolean) => {
@@ -346,7 +354,7 @@ export class MatchScene implements Scene {
     };
     meter(14, this.p1, false);
     meter(W - 104, this.p2, true);
-    if (!this.tut) text(ctx, game.difficulty.toUpperCase(), W / 2, 212, { color: '#806878', align: 'center', shadow: null });
+    if (!this.practice) text(ctx, game.difficulty.toUpperCase(), W / 2, 212, { color: '#806878', align: 'center', shadow: null });
   }
 
   private ultBanner(ctx: CanvasRenderingContext2D) {
@@ -404,6 +412,16 @@ export class MatchScene implements Scene {
     rect(ctx, W / 2 - 50, 64, 100, 4, '#2a1828');
     rect(ctx, W / 2 - 50, 64, Math.round((100 * t.progress) / s.need), 4, '#40d080');
     text(ctx, 'ESC: SKIP', W - 46, 38, { color: '#806878', align: 'right' });
+  }
+
+  private drawTraining(ctx: CanvasRenderingContext2D) {
+    if (this.phase === 'intro') {
+      text(ctx, 'TRAINING', W / 2, 80, { size: 4, color: '#f3e6b0', align: 'center', shadow: '#300' });
+      return;
+    }
+    this.ultBanner(ctx);
+    text(ctx, 'TRAINING: ENDLESS HP, ULTIMATE ALWAYS READY (L)', W / 2, 34, { color: '#80c8f0', align: 'center' });
+    text(ctx, 'ESC: MENU', W / 2, 44, { color: '#806878', align: 'center' });
   }
 
   private drawPause(ctx: CanvasRenderingContext2D) {

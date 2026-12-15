@@ -51,4 +51,27 @@ for (const cpu of ROSTER) {
   assert.equal(exited, false);
 }
 
-console.log('selfcheck OK: hit rules, all 20 moves connect, 4 full matches + records');
+// 4. easy CPU still plays (beats a player who does nothing), it just hits softer and slower
+{
+  game.difficulty = 'easy';
+  game.profile = createProfile('TEST');
+  const m = new MatchScene({ p1: ROSTER[0], p2: ROSTER[2], stage: chinatown, onExit: () => {} });
+  for (let f = 0; f < 60 * 60 * 6 && m.wins[1] < 2; f++) m.update();
+  assert.deepEqual(m.wins, [0, 2], `easy CPU failed to win vs idle player: ${m.wins}`);
+}
+
+// 5. training: never ends, dummy never dies, ultimate always ready, no record saved
+{
+  game.profile = createProfile('TEST');
+  const m = new MatchScene({ p1: ROSTER[1], p2: ROSTER[0], stage: chinatown, training: true, onExit: () => {} });
+  for (let f = 0; f < 60 * 120; f++) {
+    m.update();
+    if (f > 200 && f % 90 === 0) m.p2.takeHit(m.p1, m.p1.def.ult, 300, false); // simulate heavy punishment
+  }
+  assert.deepEqual(m.wins, [0, 0]);
+  assert.ok(m.p2.hp > 0 && m.p2.state !== 'ko', 'training dummy died');
+  assert.equal(m.p1.meter, 100);
+  assert.equal(game.profile.history.length, 0);
+}
+
+console.log('selfcheck OK: hit rules, 20 moves connect, 5 full matches + records, training mode');
