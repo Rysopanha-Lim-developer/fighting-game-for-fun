@@ -37,7 +37,7 @@
 - `net.ts`: LAN netcode (protocol, validation, delay-based lockstep, desync check); `peer.ts`: PeerJS host/join; `online.ts`: LAN lobby screens
 - Netcode rule: gameplay must stay deterministic (no `Math.random`/time in game logic; randomness only in visuals) or LAN matches desync. `npm test` checks this.
 - `menu.ts`, `select.ts`: menus, controls guide, records, name entry, character/stage select
-- `stage.ts`: Chinatown (playable), Underground Ring and Hell Gate (locked previews)
+- `stage.ts`: Chinatown, Underground Ring, Hell Gate. Each = cached static `layer()` + per-frame animation; `makeStage()` derives the thumbnail. Visual only, no gameplay effect.
 - `gfx.ts`: pixel helpers + 3x5 bitmap font; `input.ts`: keyboard; `audio.ts`: sound
 
 ## Conventions
@@ -46,4 +46,4 @@
 - Balance changes = edit data (`roster.ts`, `MOVES`, `combat.ts`), not logic.
 
 ## Roadmap (not built yet)
-Deploy to Vercel, rollback netcode, real sprite art, the Underground Ring and Hell stages, git repo + deploy (static hosting, e.g. Vercel).
+Deploy to Vercel (static site, GitHub repo already exists), more characters (next), rollback netcode, real sprite art.

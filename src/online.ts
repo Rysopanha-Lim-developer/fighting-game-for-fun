@@ -9,6 +9,7 @@ import { toMenu } from './menu';
 import { NetMatchScene, type Net, type StartMsg } from './net';
 import { hostGame, joinGame } from './peer';
 import { ROSTER } from './roster';
+import { STAGES } from './stage';
 import { backdrop, CharSelectScene, drawBig } from './select';
 
 const leaveTo = (net: Net) => () => { net.close(); toMenu(); };
@@ -114,6 +115,7 @@ class OnlineSelectScene implements Scene {
   private sel = 0;
   private locked = false;
   private remotePick: string | null = null;
+  private stage = 0; // host chooses (W/S)
   private fighters = ROSTER.map((d) => new Fighter(d, 0, 1));
 
   constructor(private net: Net) {}
@@ -129,6 +131,10 @@ class OnlineSelectScene implements Scene {
       if (input.pressed('Enter', 'Escape')) leaveTo(net)();
       return;
     }
+    if (net.isHost && (menuUp() || menuDown())) {
+      this.stage = (this.stage + (menuDown() ? 1 : STAGES.length - 1)) % STAGES.length;
+      sfx.move();
+    }
     if (!this.locked) {
       if (menuLeft()) { this.sel = (this.sel + ROSTER.length - 1) % ROSTER.length; sfx.move(); }
       if (menuRight()) { this.sel = (this.sel + 1) % ROSTER.length; sfx.move(); }
@@ -142,7 +148,7 @@ class OnlineSelectScene implements Scene {
     // the host starts the match once both have locked in
     if (net.isHost && this.locked && this.remotePick) {
       const s: StartMsg = {
-        t: 'start', m: net.matchId + 1, p1: ROSTER[this.sel].id, p2: this.remotePick,
+        t: 'start', m: net.matchId + 1, p1: ROSTER[this.sel].id, p2: this.remotePick, stage: STAGES[this.stage].id,
         names: [game.profile?.username ?? 'HOST', net.remoteName],
       };
       net.beginMatch(s.m);
@@ -173,7 +179,9 @@ class OnlineSelectScene implements Scene {
     const them = this.remotePick ? `${net.remoteName}: READY` : `${net.remoteName}: CHOOSING`;
     text(ctx, you, 20, 160, { size: 2, color: this.locked ? '#40d080' : '#f3e6b0' });
     text(ctx, them, W - 20, 160, { size: 2, color: this.remotePick ? '#40d080' : '#f3e6b0', align: 'right' });
-    if (this.locked && this.remotePick && !net.isHost) text(ctx, 'STARTING...', W / 2, 182, { align: 'center' });
+    const stageLine = net.isHost ? `STAGE: < ${STAGES[this.stage].name} >   (W/S)` : 'STAGE: THE HOST CHOOSES';
+    text(ctx, stageLine, W / 2, 180, { color: '#80c8f0', align: 'center' });
+    if (this.locked && this.remotePick && !net.isHost) text(ctx, 'STARTING...', W / 2, 192, { align: 'center' });
     if (net.lost || net.status === 'error') {
       rect(ctx, 0, 176, W, 24, '#000');
       text(ctx, net.status === 'error' ? net.error : 'CONNECTION LOST. PRESS ENTER', W / 2, 184, { color: '#ff6050', align: 'center' });

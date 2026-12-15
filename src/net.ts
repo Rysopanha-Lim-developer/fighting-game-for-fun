@@ -8,14 +8,14 @@ import { input, KEYS } from './input';
 import { MatchScene, readIntent } from './match';
 import { recordLan } from './profile';
 import { ROSTER } from './roster';
-import { chinatown } from './stage';
+import { STAGES } from './stage';
 
 /** Inputs are applied this many frames after they're pressed, so they reach the other device in time. */
 export const INPUT_DELAY = 3;
-export const PROTOCOL = 1; // bump when messages change; mismatched versions refuse to play
+export const PROTOCOL = 2; // bump when messages change; mismatched versions refuse to play
 const TIMEOUT_MS = 6000;
 
-export type StartMsg = { t: 'start'; m: number; p1: string; p2: string; names: [string, string] };
+export type StartMsg = { t: 'start'; m: number; p1: string; p2: string; stage: string; names: [string, string] };
 export type Msg =
   | { t: 'hello'; name: string; v: number }
   | { t: 'pick'; id: string | null }
@@ -39,8 +39,8 @@ function parseMsg(d: unknown): Msg | null {
     case 'hello': return num(o.v) ? { t: 'hello', name: cleanName(o.name), v: o.v } : null;
     case 'pick': return o.id === null || fighter(o.id) ? { t: 'pick', id: o.id } : null;
     case 'start':
-      return num(o.m) && fighter(o.p1) && fighter(o.p2) && Array.isArray(o.names)
-        ? { t: 'start', m: o.m, p1: o.p1, p2: o.p2, names: [cleanName(o.names[0]), cleanName(o.names[1])] }
+      return num(o.m) && fighter(o.p1) && fighter(o.p2) && Array.isArray(o.names) && STAGES.some((s) => s.id === o.stage)
+        ? { t: 'start', m: o.m, p1: o.p1, p2: o.p2, stage: o.stage as string, names: [cleanName(o.names[0]), cleanName(o.names[1])] }
         : null;
     case 'in': return num(o.m) && num(o.f) && num(o.i) ? { t: 'in', m: o.m, f: o.f, i: o.i } : null;
     case 'sum': return num(o.m) && num(o.f) && typeof o.h === 'string' ? { t: 'sum', m: o.m, f: o.f, h: o.h } : null;
@@ -122,7 +122,8 @@ export class NetMatchScene implements Scene {
     private readLocal: () => Intent = () => readIntent(KEYS.solo),
   ) {
     const def = (id: string) => ROSTER.find((d) => d.id === id)!;
-    this.match = new MatchScene({ p1: def(start.p1), p2: def(start.p2), stage: chinatown, versus: true, online: true, names: start.names, onExit: onLeave });
+    const stage = STAGES.find((s) => s.id === start.stage)!;
+    this.match = new MatchScene({ p1: def(start.p1), p2: def(start.p2), stage, versus: true, online: true, names: start.names, onExit: onLeave });
     for (let f = 0; f < INPUT_DELAY; f++) { this.local.set(f, 0); net.remote.set(f, 0); }
   }
 

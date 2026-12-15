@@ -112,18 +112,15 @@ export class CharSelectScene implements Scene {
 
 export class StageSelectScene implements Scene {
   private sel = 0;
-  private denied = 0;
 
   constructor(private p1: FighterDef, private cpu: FighterDef, private toMenu: () => void, private versus = false) {}
 
   update() {
-    if (this.denied > 0) this.denied--;
     if (menuLeft()) { this.sel = (this.sel + STAGES.length - 1) % STAGES.length; sfx.move(); }
     if (menuRight()) { this.sel = (this.sel + 1) % STAGES.length; sfx.move(); }
     if (menuBack()) { sfx.back(); game.go(new CharSelectScene(this.toMenu, this.versus ? 'versus' : 'cpu')); }
     if (menuOk()) {
       const stage = STAGES[this.sel];
-      if (stage.locked) { sfx.back(); this.denied = 60; return; }
       sfx.select();
       game.go(new MatchScene({ p1: this.p1, p2: this.cpu, stage, versus: this.versus, onExit: this.toMenu }));
     }
@@ -139,21 +136,8 @@ export class StageSelectScene implements Scene {
       const sel = i === this.sel;
       rect(ctx, x - 2, y - 2, w + 4, h + 4, sel ? '#ffd040' : '#3a2030');
       s.thumb(ctx, x, y, w, h);
-      if (s.locked) {
-        ctx.globalAlpha = 0.55;
-        rect(ctx, x, y, w, h, '#000');
-        ctx.globalAlpha = 1;
-        // padlock
-        rect(ctx, x + w / 2 - 4, y + 18, 8, 2, '#c8c8d0');
-        rect(ctx, x + w / 2 - 4, y + 18, 2, 7, '#c8c8d0');
-        rect(ctx, x + w / 2 + 2, y + 18, 2, 7, '#c8c8d0');
-        rect(ctx, x + w / 2 - 6, y + 24, 12, 10, '#d8a830');
-        rect(ctx, x + w / 2 - 1, y + 27, 2, 4, '#5a3a00');
-        text(ctx, 'COMING SOON', x + w / 2, y + 42, { color: '#f3e6b0', align: 'center' });
-      }
       text(ctx, s.name, x + w / 2, y + h + 8, { color: sel ? '#ffd040' : '#a89098', align: 'center' });
     });
-    if (this.denied > 0) text(ctx, 'THIS STAGE UNLOCKS IN A FUTURE UPDATE', W / 2, 148, { color: '#ff6050', align: 'center' });
     if (this.versus) VERSUS_KEYS.forEach((line, i) => text(ctx, line, W / 2, 162 + i * 11, { color: i ? '#80c8f0' : '#ff8070', align: 'center' }));
     else text(ctx, `DIFFICULTY: ${game.difficulty.toUpperCase()}`, W / 2, 178, { color: '#80c8f0', align: 'center' });
     text(ctx, 'A/D: CHOOSE  ENTER: FIGHT!  ESC: BACK', W / 2, 208, { color: '#806878', align: 'center' });

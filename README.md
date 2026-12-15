@@ -67,7 +67,11 @@ Cheap keyboards can drop keys when many are held at once ("ghosting"). That's a 
 - **Training mode:** pick a fighter and practice on an idle dummy. HP refills, the ultimate is always ready, and nothing is recorded.
 - **Tutorial:** forced on first launch, replayable from the menu. 11 steps: walk, jump, crouch, all 4 attacks, blocking, charging and using the ultimate.
 - **Controls guide:** in the menu.
-- **Stages:** Chinatown Nights is playable. Underground Ring and Hell Gate appear in stage select with previews, locked as "Coming soon".
+- **Stages (all playable):**
+  - **Chinatown Nights:** paifang gate, swaying lanterns, moonlit skyline.
+  - **Underground Ring:** basement fight club; cheering crowd behind a chain-link fence, flickering lamps.
+  - **Hell Gate:** horned stone portal swirling over a lava river, glowing floor cracks, rising embers.
+  - Stages are visual only; they don't change gameplay. In LAN versus the host picks the stage (W/S).
 - **Player profile in localStorage** (key `lantern-fist.profile`):
   - username and a unique id
   - wins and losses: total, per fighter, per difficulty
@@ -112,7 +116,7 @@ src/
   online.ts     Versus submenu, host/join screens, online fighter pick
   menu.ts       main menu, controls guide, records, name entry
   select.ts     character select, stage select
-  stage.ts      Chinatown stage + locked stage previews
+  stage.ts      the 3 stages: cached static layers + animated layers
   render.ts     procedural pixel-art fighters and poses
   gfx.ts        pixel drawing helpers + 3x5 bitmap font
   input.ts      keyboard state
@@ -126,7 +130,6 @@ tests/sim.ts    headless self-check (npm test)
 1. **Deploy** as a static site (e.g. Vercel) so friends can play vs CPU from a link.
 2. **Rollback netcode** for internet play, plus our own relay server if peer-to-peer connections fail too often.
 4. Real sprite-sheet art and music.
-5. The Underground Ring and Hell Gate stages.
 6. Crouching attacks, throws, and a special move per fighter.
 
 ## Known limitations
@@ -162,7 +165,7 @@ tests/sim.ts    headless self-check (npm test)
 |---|---|---|
 | 1 | 4 fighters, 2 men 2 women | `roster.ts`: Long Wei, Kane Vasko (M); Mei Lin, Nyx Sato (F) |
 | 2 | Punches, kicks, one ultimate each, charged by landing hits | `fighter.ts`, `combat.ts`, `roster.ts` |
-| 3 | Chinatown playable; Underground Ring and Hell shown but locked | `stage.ts`, `select.ts` |
+| 3 | Chinatown first; Underground Ring and Hell were locked in v1, now all three are playable | `stage.ts`, `select.ts` |
 | 4 | Easy, normal, hard | `ai.ts` |
 | 5 | Cool names | Long Wei "Iron Dragon", Mei Lin "Jade Viper", Kane Vasko "The Breaker", Nyx Sato "Crimson" |
 | 6 | First-time tutorial + menu option | `tutorial.ts`, `main.ts`, Menu: TUTORIAL |

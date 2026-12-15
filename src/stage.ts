@@ -2,10 +2,44 @@ import { W, H } from './const';
 import { circle, rect, rng } from './gfx';
 
 export interface Stage {
+  id: string;
   name: string;
-  locked: boolean;
   draw(ctx: CanvasRenderingContext2D, t: number): void;
   thumb(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void;
+}
+
+/** A full-screen canvas painted once, on first use (static scenery is expensive; animation is drawn on top). */
+function layer(paint: (g: CanvasRenderingContext2D) => void): () => HTMLCanvasElement {
+  let c: HTMLCanvasElement | null = null;
+  return () => {
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      paint(c.getContext('2d')!);
+    }
+    return c;
+  };
+}
+
+function makeStage(id: string, name: string, draw: Stage['draw']): Stage {
+  const still = layer((g) => draw(g, 0)); // thumbnail = the real stage, frozen at frame 0
+  return {
+    id, name, draw,
+    thumb(ctx, x, y, w, h) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(still(), x, y, w, h);
+    },
+  };
+}
+
+/** Horizontal colour bands with a 1px checker dither between them (16-bit style gradient). */
+function bands(g: CanvasRenderingContext2D, colors: string[], bh: number) {
+  colors.forEach((col, i) => rect(g, 0, i * bh, W, bh, col));
+  for (let i = 1; i < colors.length; i++) {
+    g.fillStyle = colors[i];
+    for (let x = 0; x < W; x += 2) g.fillRect(x + ((i * bh) % 2), i * bh - 1, 1, 1);
+  }
 }
 
 function shopfront(g: CanvasRenderingContext2D, x: number, w: number, sign: string, r: () => number) {
@@ -59,21 +93,9 @@ function gate(g: CanvasRenderingContext2D, cx: number) {
   circle(g, cx, 83, 3, '#d8a830');
 }
 
-function paintBackground(): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const g = c.getContext('2d')!;
+const chinatownBg = layer((g) => {
   const r = rng(7);
-
-  // night sky in bands with a 1px dither between them (classic 16-bit gradient)
-  const sky = ['#0a0818', '#120c26', '#1c1030', '#2a1238', '#3d163c', '#56203f', '#6a2a40'];
-  const bh = 24;
-  sky.forEach((col, i) => rect(g, 0, i * bh, W, bh, col));
-  for (let i = 1; i < sky.length; i++) {
-    g.fillStyle = sky[i];
-    for (let x = 0; x < W; x += 2) g.fillRect(x + ((i * bh) % 2), i * bh - 1, 1, 1);
-  }
+  bands(g, ['#0a0818', '#120c26', '#1c1030', '#2a1238', '#3d163c', '#56203f', '#6a2a40'], 24);
   for (let i = 0; i < 80; i++) rect(g, (r() * W) | 0, (r() * 90) | 0, 1, 1, r() < 0.3 ? '#ffffff' : '#8a86b8');
 
   circle(g, 318, 38, 13, '#f3e6b0');
@@ -105,10 +127,7 @@ function paintBackground(): HTMLCanvasElement {
     const step = 24 + i * 8;
     for (let tx = (i * 11) % step; tx < W; tx += step) rect(g, tx, i === 0 ? 187 : rows[i - 1], 1, y - (i === 0 ? 187 : rows[i - 1]), '#3a3440');
   });
-  return c;
-}
-
-let bg: HTMLCanvasElement | null = null;
+});
 
 function lanterns(ctx: CanvasRenderingContext2D, t: number) {
   const sagY = (x: number) => 50 + 14 * (1 - ((x - W / 2) / (W / 2)) ** 2);
@@ -134,56 +153,215 @@ function lanterns(ctx: CanvasRenderingContext2D, t: number) {
   }
 }
 
-export const chinatown: Stage = {
-  name: 'Chinatown Nights',
-  locked: false,
-  draw(ctx, t) {
-    bg ??= paintBackground();
-    ctx.drawImage(bg, 0, 0);
-    lanterns(ctx, t);
-  },
-  thumb(ctx, x, y, w, h) {
-    bg ??= paintBackground();
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(bg, x, y, w, h);
-  },
-};
+export const chinatown = makeStage('chinatown', 'Chinatown Nights', (ctx, t) => {
+  ctx.drawImage(chinatownBg(), 0, 0);
+  lanterns(ctx, t);
+});
 
-// Coming-soon stages: only a preview exists so far.
-const underground: Stage = {
-  name: 'Underground Ring',
-  locked: true,
-  draw() {},
-  thumb(ctx, x, y, w, h) {
-    rect(ctx, x, y, w, h, '#16161c');
-    ctx.fillStyle = '#34343e'; // chain-link fence: two sets of diagonals
-    for (let j = 0; j < h - 14; j++) {
-      for (let i = j % 6; i < w; i += 6) ctx.fillRect(x + i, y + j, 1, 1);
-      for (let i = (6 - (j % 6)) % 6; i < w; i += 6) ctx.fillRect(x + i, y + j, 1, 1);
-    }
-    rect(ctx, x + w / 2 - 1, y, 2, 10, '#444');
-    circle(ctx, x + w / 2, y + 12, 3, '#ffe890'); // hanging bulb
-    rect(ctx, x, y + h - 14, w, 14, '#3a2c24');
-    [h - 30, h - 24, h - 18].forEach((ry, i) => rect(ctx, x + 6, y + ry, w - 12, 1, ['#c02020', '#e0e0e0', '#2040c0'][i]));
-    rect(ctx, x + 5, y + h - 32, 2, 18, '#888');
-    rect(ctx, x + w - 7, y + h - 32, 2, 18, '#888');
-  },
-};
+// ---------- Underground Ring: basement fight club ----------
 
-const hell: Stage = {
-  name: 'Hell Gate',
-  locked: true,
-  draw() {},
-  thumb(ctx, x, y, w, h) {
-    ['#1a0404', '#2e0806', '#4a0c08', '#6a1408'].forEach((c, i) => rect(ctx, x, y + (i * h) / 4, w, h / 4 + 1, c));
-    for (let i = 0; i < w; i += 9) { // black spires
-      const sh = 10 + ((i * 7) % 17);
-      for (let k = 0; k < sh; k++) rect(ctx, x + i + k / 4, y + h - 14 - k, Math.max(1, 5 - k / 3), 1, '#0a0202');
+const LAMPS = [96, 192, 288];
+
+const ringBack = layer((g) => {
+  const r = rng(21);
+  rect(g, 0, 0, W, H, '#121218');
+  for (let y = 0; y < 130; y += 6) { // brick wall
+    const off = (y / 6) % 2 ? 8 : 0;
+    for (let x = -off; x < W; x += 16) rect(g, x + 1, y + 1, 14, 5, r() < 0.5 ? '#22202a' : '#27252f');
+  }
+  // spray-paint tags: short random walks
+  for (const [sx, sy, col] of [[60, 66, '#b03060'], [280, 56, '#30a0b0'], [180, 40, '#c0a030']] as const) {
+    let x: number = sx, y: number = sy;
+    for (let i = 0; i < 70; i++) {
+      x += Math.round((r() - 0.4) * 3); y += Math.round((r() - 0.5) * 3);
+      y = Math.max(sy - 10, Math.min(sy + 10, y));
+      rect(g, x, y, 2, 2, col);
     }
-    rect(ctx, x, y + h - 14, w, 14, '#ff6010');
-    for (let i = 0; i < w; i += 4) rect(ctx, x + i, y + h - 16 - ((i * 13) % 5), 2, 3, '#ffb020'); // flames
-    rect(ctx, x, y + h - 6, w, 6, '#c02008');
-  },
-};
+  }
+  // pipes
+  rect(g, 0, 10, W, 6, '#3c424a');
+  rect(g, 0, 10, W, 2, '#5a626c');
+  rect(g, 0, 15, W, 1, '#22262c');
+  for (let x = 20; x < W; x += 64) rect(g, x, 9, 3, 8, '#2a2e34');
+  for (const px of [30, 350]) { rect(g, px, 0, 6, 130, '#3c424a'); rect(g, px, 0, 2, 130, '#5a626c'); }
+  rect(g, 0, 130, W, 54, '#0c0c12'); // dark crowd area
+  for (const lx of LAMPS) { // lamp cords and shades
+    rect(g, lx, 0, 1, 26, '#08080a');
+    rect(g, lx - 6, 26, 13, 3, '#2a4a3a');
+    rect(g, lx - 8, 29, 17, 2, '#1f3a2e');
+  }
+});
+
+const CROWD = (() => {
+  const r = rng(5);
+  return Array.from({ length: 46 }, (_, i) => ({
+    x: (i < 24 ? i * 16 + 6 : (i - 24) * 17 + 14) + Math.round(r() * 6),
+    base: i < 24 ? 158 : 170,
+    phase: r() * 6.28,
+    color: ['#2c2838', '#342e44', '#3a2c2c', '#26302e'][(r() * 4) | 0],
+    arms: r() < 0.3,
+  }));
+})();
+
+function crowd(ctx: CanvasRenderingContext2D, t: number) {
+  for (const p of CROWD) {
+    const jump = Math.sin(t * 0.15 + p.phase) > 0.55 ? 2 : 0; // cheering
+    const y = p.base - jump;
+    rect(ctx, p.x - 5, y - 11, 10, 14, p.color);
+    circle(ctx, p.x, y - 15, 3, p.color);
+    if (p.arms && jump) { rect(ctx, p.x - 6, y - 20, 2, 8, p.color); rect(ctx, p.x + 4, y - 20, 2, 8, p.color); }
+  }
+}
+
+const ringFront = layer((g) => {
+  const r = rng(9);
+  // chain-link fence in front of the crowd
+  g.fillStyle = 'rgba(130,130,150,0.35)';
+  for (let y = 97; y < 176; y++) {
+    for (let x = y % 8; x < W; x += 8) g.fillRect(x, y, 1, 1);
+    for (let x = (8 - (y % 8)) % 8; x < W; x += 8) g.fillRect(x, y, 1, 1);
+  }
+  rect(g, 0, 95, W, 2, '#4a4a56');
+  for (let x = 0; x < W; x += 96) rect(g, x, 95, 3, 81, '#3a3a46');
+  rect(g, 0, 176, W, 8, '#1c2238'); // ring apron
+  // mat
+  rect(g, 0, 184, W, H - 184, '#2a3458');
+  rect(g, 0, 184, W, 2, '#3e4c7a');
+  for (let i = 0; i < 260; i++) rect(g, (r() * W) | 0, 186 + ((r() * 38) | 0), 1, 1, r() < 0.5 ? '#26304e' : '#303c64');
+  for (let a = 0; a < 6.28; a += 0.01) rect(g, Math.round(W / 2 + Math.cos(a) * 70), Math.round(204 + Math.sin(a) * 10), 1, 1, '#3a4878');
+  // corner posts + ropes (behind the fighters)
+  for (const px of [6, W - 12]) { rect(g, px, 146, 6, 38, '#8a8a96'); rect(g, px, 146, 6, 8, '#c02030'); }
+  [[152, '#d02828'], [162, '#e8e8f0'], [172, '#2848d0']].forEach(([y, col]) => {
+    rect(g, 12, y as number, W - 24, 2, col as string);
+    rect(g, 12, (y as number) + 2, W - 24, 1, '#0a0a10');
+  });
+});
+
+function lampLight(ctx: CanvasRenderingContext2D, t: number) {
+  LAMPS.forEach((lx, i) => {
+    const off = i === 2 && t % 300 < 14 && t % 6 < 3; // one dodgy bulb flickers now and then
+    rect(ctx, lx - 2, 31, 5, 2, off ? '#4a4430' : '#fff6c0');
+    if (off) return;
+    ctx.globalAlpha = 0.09;
+    ctx.fillStyle = '#ffe9a0';
+    for (let y = 31; y < 184; y += 2) {
+      const half = 7 + ((y - 31) / 153) * 55;
+      ctx.fillRect(Math.round(lx - half), y, Math.round(half * 2), 2);
+    }
+    ctx.globalAlpha = 0.6; // dust drifting in the light
+    for (let k = 0; k < 6; k++) {
+      const dy = (t * 0.2 + k * 29) % 150;
+      rect(ctx, lx + Math.sin(t * 0.01 + k * 2) * (8 + dy * 0.3), 34 + dy, 1, 1, '#fff6c0');
+    }
+    ctx.globalAlpha = 1;
+  });
+}
+
+const underground = makeStage('underground', 'Underground Ring', (ctx, t) => {
+  ctx.drawImage(ringBack(), 0, 0);
+  crowd(ctx, t);
+  ctx.drawImage(ringFront(), 0, 0);
+  lampLight(ctx, t);
+});
+
+// ---------- Hell Gate: portal over a lava river ----------
+
+const GATE_X = W / 2;
+const PORTAL_Y = 106;
+
+const hellBack = layer((g) => {
+  const r = rng(66);
+  bands(g, ['#0c0204', '#160406', '#22060a', '#320a0c', '#4a100c', '#6a1a0e', '#8a2a10'], 24);
+  for (let i = 0; i < 40; i++) rect(g, (r() * W) | 0, (r() * 70) | 0, 1, 1, '#5a1810'); // ash in the sky
+  circle(g, 62, 40, 17, '#ff6a20'); // eclipse
+  circle(g, 64, 39, 15, '#120204');
+  // two ranges of jagged mountains
+  for (let x = 0; x < W; x++) {
+    const h1 = 70 + 25 * Math.sin(x * 0.045) + 12 * Math.sin(x * 0.13) + r() * 5 + (x % 37 === 0 ? 25 : 0);
+    rect(g, x, 168 - h1, 1, h1, '#1a0608');
+    const h2 = 34 + 14 * Math.sin(x * 0.07 + 2) + 6 * Math.sin(x * 0.23) + r() * 3;
+    rect(g, x, 168 - h2, 1, h2, '#2a0c0c');
+  }
+  // the gate: arch of stone between two pillars
+  const stone = '#2e1c20', lit = '#46282c', dark = '#1a0e12';
+  for (let y = PORTAL_Y - 62; y < 168; y++) {
+    const dy = y - PORTAL_Y;
+    const outer = dy < 0 ? Math.sqrt(Math.max(0, 62 * 62 - dy * dy)) : 62;
+    const inner = dy < 0 ? Math.sqrt(Math.max(0, 44 * 44 - dy * dy)) : 44;
+    rect(g, GATE_X - outer, y, outer - inner, 1, stone);
+    rect(g, GATE_X + inner, y, outer - inner, 1, stone);
+    rect(g, GATE_X - outer, y, 2, 1, lit);
+    rect(g, GATE_X + inner, y, 2, 1, dark);
+    if (Math.abs(dy) < 44 || dy >= 0) rect(g, GATE_X - inner, y, inner * 2, 1, '#100206'); // portal void
+  }
+  for (let y = PORTAL_Y - 50; y < 168; y += 9) { // block seams
+    rect(g, GATE_X - 62, y, 18, 1, dark);
+    rect(g, GATE_X + 44, y, 18, 1, dark);
+  }
+  // horns
+  for (const s of [-1, 1]) {
+    for (let k = 0; k < 18; k++) {
+      const hx = GATE_X + s * (30 + k * 1.3);
+      const hy = PORTAL_Y - 60 - k * 1.6 + (k > 10 ? (k - 10) * 2.2 : 0);
+      const w = Math.max(1, 5 - k / 4);
+      rect(g, hx - w / 2, hy, w, 3, k > 12 ? '#e0d0b0' : '#a89878');
+    }
+  }
+  // skull keystone
+  const sy = PORTAL_Y - 64;
+  rect(g, GATE_X - 7, sy - 2, 14, 12, '#120608');
+  rect(g, GATE_X - 6, sy - 1, 12, 9, '#c8b89a');
+  rect(g, GATE_X - 4, sy + 9, 8, 3, '#c8b89a');
+  rect(g, GATE_X - 4, sy + 2, 3, 3, '#200004');
+  rect(g, GATE_X + 1, sy + 2, 3, 3, '#200004');
+  // obsidian floor
+  rect(g, 0, 184, W, H - 184, '#140c10');
+  rect(g, 0, 184, W, 1, '#2a1a1e');
+  for (let i = 0; i < 18; i++) rect(g, (r() * W) | 0, 186 + ((r() * 36) | 0), 8 + ((r() * 20) | 0), 1, '#1e1418');
+});
+
+const CRACKS = (() => {
+  const r = rng(13);
+  return Array.from({ length: 7 }, () => {
+    let x = r() * W, y = 188 + r() * 30;
+    return Array.from({ length: 14 }, () => { x += 2 + r() * 3; y += Math.round((r() - 0.5) * 3); return [x | 0, Math.max(186, Math.min(222, y)) | 0]; });
+  });
+})();
+
+function hellFx(ctx: CanvasRenderingContext2D, t: number) {
+  // swirling portal: rings shrink toward the centre
+  const cols = ['#ff3010', '#a01030', '#ff8020', '#600a40', '#ff5010', '#3a0620'];
+  for (let k = 0; k < 6; k++) {
+    const rad = 42 - ((t * 0.25 + k * 7) % 42);
+    for (let a = 0; a < 6.28; a += 1.6 / Math.max(rad, 4)) {
+      const y = PORTAL_Y + Math.sin(a + t * 0.02) * rad;
+      if (y < 168) rect(ctx, GATE_X + Math.cos(a + t * 0.02) * rad, y, 1, 1, cols[k]);
+    }
+  }
+  // glow, then the lava river
+  ctx.globalAlpha = 0.18 + 0.05 * Math.sin(t * 0.05);
+  rect(ctx, 0, 150, W, 18, '#ff5010');
+  ctx.globalAlpha = 1;
+  for (let x = 0; x < W; x += 2) {
+    const wave = Math.round(170 + Math.sin(x * 0.08 + t * 0.05) * 1.5);
+    rect(ctx, x, wave, 2, 184 - wave, '#c02808');
+    rect(ctx, x, wave, 2, 1, Math.sin(x * 0.31 + t * 0.09) > 0.85 ? '#ffe060' : '#ff8a20');
+  }
+  // glowing floor cracks pulse
+  ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 0.04);
+  for (const crack of CRACKS) for (const [x, y] of crack) rect(ctx, x, y, 2, 1, '#ff5010');
+  ctx.globalAlpha = 1;
+  // embers rising
+  for (let k = 0; k < 34; k++) {
+    const y = 184 - ((t * (0.35 + (k % 5) * 0.12) + k * 37) % 170);
+    const x = (k * 53 + Math.sin(t * 0.02 + k) * 6 + W) % W;
+    rect(ctx, x, y, 1, k % 4 ? 1 : 2, k % 3 ? '#ff8a20' : '#ffe060');
+  }
+}
+
+const hell = makeStage('hell', 'Hell Gate', (ctx, t) => {
+  ctx.drawImage(hellBack(), 0, 0);
+  hellFx(ctx, t);
+});
 
 export const STAGES: Stage[] = [chinatown, underground, hell];

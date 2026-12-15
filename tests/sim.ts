@@ -119,7 +119,9 @@ for (const cpu of ROSTER) {
   host.receive({ t: 'in', m: 'x', f: 1, i: 1 }); host.receive(null); host.receive({ t: 'start', m: 9, p1: 'nobody', p2: 'kane', names: [] });
   assert.equal(host.matchId, 0);
 
-  const start = { t: 'start', m: 1, p1: 'kane', p2: 'meilin', names: ['HOSTY', 'GUESTY'] } as const;
+  const start = { t: 'start', m: 1, p1: 'kane', p2: 'meilin', stage: 'hell', names: ['HOSTY', 'GUESTY'] } as const;
+  host.receive({ ...start, stage: 'moon' }); // unknown stage: rejected
+  assert.equal(host.matchId, 0);
   host.beginMatch(1); guest.beginMatch(1);
   const randomPlayer = (seed: number) => {
     const r = rng(seed);
