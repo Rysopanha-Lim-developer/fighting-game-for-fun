@@ -3,8 +3,20 @@ const pressed = new Set<string>();
 let typed: string[] = [];
 const listeners: (() => void)[] = [];
 
-// Stop the page from scrolling on game keys.
-const BLOCK_DEFAULT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+// Stop the page scrolling on game keys; ' and / also open Firefox's quick-find.
+const BLOCK_DEFAULT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Quote', 'Slash']);
+
+export interface KeyMap { left: string[]; right: string[]; up: string[]; down: string[]; lp: string[]; hp: string[]; lk: string[]; hk: string[]; ult: string[] }
+
+/** solo = vs CPU. In versus both players share one keyboard, so P1 shifts left and P2 takes the right side. */
+export const KEYS: Record<'solo' | 'p1' | 'p2', KeyMap> = {
+  solo: { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], lp: ['KeyU'], hp: ['KeyI'], lk: ['KeyJ'], hk: ['KeyK'], ult: ['KeyL'] },
+  p1: { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], lp: ['KeyR'], hp: ['KeyT'], lk: ['KeyF'], hk: ['KeyG'], ult: ['KeyH'] },
+  p2: {
+    left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
+    lp: ['KeyO', 'Numpad4'], hp: ['KeyP', 'Numpad5'], lk: ['KeyL', 'Numpad1'], hk: ['Semicolon', 'Numpad2'], ult: ['Quote', 'Numpad6'],
+  },
+};
 
 addEventListener('keydown', (e) => {
   if (BLOCK_DEFAULT.has(e.code)) e.preventDefault();

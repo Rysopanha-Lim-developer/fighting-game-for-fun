@@ -6,7 +6,7 @@ import { input, menuBack, menuDown, menuLeft, menuOk, menuRight, menuUp } from '
 import { MatchScene } from './match';
 import { saveProfile } from './profile';
 import { ROSTER } from './roster';
-import { CharSelectScene } from './select';
+import { CharSelectScene, VERSUS_KEYS } from './select';
 import { chinatown } from './stage';
 
 export const toMenu = () => game.go(new MenuScene());
@@ -28,22 +28,24 @@ const cycleDifficulty = (dir: number) => {
 
 export class MenuScene implements Scene {
   private static sel = 0; // remembered between visits
-  private items = ['FIGHT', 'DIFFICULTY', 'TRAINING', 'TUTORIAL', 'CONTROLS', 'RECORDS'];
+  private items = ['FIGHT', 'VERSUS', 'DIFFICULTY', 'TRAINING', 'TUTORIAL', 'CONTROLS', 'RECORDS'] as const;
 
   update() {
     const n = this.items.length;
+    const item = this.items[MenuScene.sel];
     if (menuUp()) { MenuScene.sel = (MenuScene.sel + n - 1) % n; sfx.move(); }
     if (menuDown()) { MenuScene.sel = (MenuScene.sel + 1) % n; sfx.move(); }
-    if (MenuScene.sel === 1 && (menuLeft() || menuRight())) { cycleDifficulty(menuRight() ? 1 : -1); sfx.move(); }
+    if (item === 'DIFFICULTY' && (menuLeft() || menuRight())) { cycleDifficulty(menuRight() ? 1 : -1); sfx.move(); }
     if (menuOk()) {
       sfx.select();
-      switch (MenuScene.sel) {
-        case 0: game.go(new CharSelectScene(toMenu)); break;
-        case 1: cycleDifficulty(1); break;
-        case 2: game.go(new CharSelectScene(toMenu, true)); break;
-        case 3: startTutorial(); break;
-        case 4: game.go(new ControlsScene()); break;
-        case 5: game.go(new RecordsScene()); break;
+      switch (item) {
+        case 'FIGHT': game.go(new CharSelectScene(toMenu)); break;
+        case 'VERSUS': game.go(new CharSelectScene(toMenu, 'versus')); break;
+        case 'DIFFICULTY': cycleDifficulty(1); break;
+        case 'TRAINING': game.go(new CharSelectScene(toMenu, 'training')); break;
+        case 'TUTORIAL': startTutorial(); break;
+        case 'CONTROLS': game.go(new ControlsScene()); break;
+        case 'RECORDS': game.go(new RecordsScene()); break;
       }
     }
   }
@@ -58,8 +60,8 @@ export class MenuScene implements Scene {
 
     this.items.forEach((item, i) => {
       const sel = MenuScene.sel === i;
-      const label = i === 1 ? `DIFFICULTY  < ${game.difficulty.toUpperCase()} >` : item;
-      const y = 106 + i * 16;
+      const label = item === 'DIFFICULTY' ? `DIFFICULTY  < ${game.difficulty.toUpperCase()} >` : item;
+      const y = 102 + i * 15;
       if (sel) rect(ctx, W / 2 - 90, y - 3, 180, 15, 'rgba(200,30,40,0.45)');
       text(ctx, label, W / 2, y, { size: 2, color: sel ? '#ffd040' : '#a89098', align: 'center' });
     });
@@ -88,6 +90,7 @@ export class ControlsScene implements Scene {
   draw(ctx: CanvasRenderingContext2D) {
     dim(ctx, 0.8);
     text(ctx, 'CONTROLS', W / 2, 12, { size: 3, color: '#ffd040', align: 'center' });
+    text(ctx, 'ESC: BACK', W - 8, 6, { color: '#806878', align: 'right' });
     CONTROLS.forEach(([key, what], i) => {
       const y = 38 + i * 14;
       rect(ctx, 40, y - 3, 70, 11, '#3a1822');
@@ -95,8 +98,9 @@ export class ControlsScene implements Scene {
       text(ctx, what, 122, y, { color: '#e8d8e0' });
     });
     text(ctx, 'LAND HITS TO FILL YOUR ULT METER. BLOCKED HITS GIVE NOTHING.', W / 2, 182, { color: '#80c8f0', align: 'center' });
-    text(ctx, 'BLOCKING STILL TAKES A LITTLE CHIP DAMAGE. BEST OF 3 ROUNDS.', W / 2, 192, { color: '#80c8f0', align: 'center' });
-    text(ctx, 'ESC: BACK', W / 2, 210, { color: '#806878', align: 'center' });
+    text(ctx, 'BLOCKING STILL TAKES A LITTLE CHIP DAMAGE. BEST OF 3 ROUNDS.', W / 2, 190, { color: '#80c8f0', align: 'center' });
+    text(ctx, 'VERSUS MODE (2 PLAYERS, ONE KEYBOARD):', W / 2, 200, { color: '#ff8070', align: 'center' });
+    VERSUS_KEYS.forEach((line, i) => text(ctx, line, W / 2, 208 + i * 8, { color: '#e8d8e0', align: 'center', shadow: null }));
   }
 }
 

@@ -74,4 +74,24 @@ for (const cpu of ROSTER) {
   assert.equal(game.profile.history.length, 0);
 }
 
-console.log('selfcheck OK: hit rules, 20 moves connect, 5 full matches + records, training mode');
+// 6. local versus: P2 is a human (no AI moves it), damage is unscaled, and nothing is recorded
+{
+  game.difficulty = 'easy';
+  game.profile = createProfile('TEST');
+  const m = new MatchScene({ p1: ROSTER[0], p2: ROSTER[0], stage: chinatown, versus: true, onExit: () => {} });
+  const startX = m.p2.x;
+  for (let f = 0; f < 60 * 30; f++) m.update();
+  assert.equal(m.p2.x, startX, 'versus P2 moved without input: the AI is still driving it');
+  assert.equal(m.p2.palette, ROSTER[0].altPalette, 'mirror match should recolor P2');
+  // force a full match result: both rounds go to P2
+  m.p1.hp = 1;
+  m.p1.takeHit(m.p2, m.p2.def.ult, 1, false);
+  for (let r = 0; r < 2 && m.wins[1] < 2; r++) {
+    m.p1.hp = 0; m.p1.state = 'ko';
+    for (let f = 0; f < 400 && m.wins[1] < 2; f++) { m.p1.hp = 0; m.update(); }
+  }
+  assert.deepEqual(m.wins, [0, 2]);
+  assert.equal(game.profile.history.length, 0, 'versus must not touch the CPU record');
+}
+
+console.log('selfcheck OK: hit rules, 20 moves connect, 5 CPU matches + records, training, local versus');

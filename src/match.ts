@@ -5,7 +5,7 @@ import { GROUND, H, STAGE_LEFT, STAGE_RIGHT, W } from './const';
 import { Fighter, overlap, type FighterDef, type Intent, type UltDef } from './fighter';
 import { game, type Scene } from './game';
 import { rect, text } from './gfx';
-import { input } from './input';
+import { input, KEYS, type KeyMap } from './input';
 import { recordMatch, saveProfile } from './profile';
 import { drawFighter } from './render';
 import type { Stage } from './stage';
@@ -21,16 +21,18 @@ export interface MatchOpts {
   stage: Stage;
   tutorial?: boolean;
   training?: boolean; // idle dummy, endless HP, ultimate always ready
+  versus?: boolean; // local 2-player on one keyboard
   onExit: () => void;
 }
 
 const IDLE_INTENT: Intent = { left: false, right: false, up: false, down: false, attack: null };
 
-function playerIntent(): Intent {
+function readIntent(k: KeyMap): Intent {
+  const held = (codes: string[]) => input.down(...codes);
+  const tap = (codes: string[]) => input.pressed(...codes);
   return {
-    left: input.down('KeyA'), right: input.down('KeyD'), up: input.down('KeyW'), down: input.down('KeyS'),
-    attack: input.pressed('KeyU') ? 'lp' : input.pressed('KeyI') ? 'hp' : input.pressed('KeyJ') ? 'lk'
-      : input.pressed('KeyK') ? 'hk' : input.pressed('KeyL') ? 'ult' : null,
+    left: held(k.left), right: held(k.right), up: held(k.up), down: held(k.down),
+    attack: tap(k.lp) ? 'lp' : tap(k.hp) ? 'hp' : tap(k.lk) ? 'lk' : tap(k.hk) ? 'hk' : tap(k.ult) ? 'ult' : null,
   };
 }
 
@@ -58,6 +60,8 @@ export class MatchScene implements Scene {
 
   /** Tutorial and training: nobody can lose, no timer, no records. */
   private get practice() { return !!this.tut || !!this.opts.training; }
+  /** A real match against the CPU: the only kind that counts toward the profile record. */
+  private get vsCpu() { return !this.practice && !this.opts.versus; }
 
   constructor(private opts: MatchOpts) {
     this.tut = opts.tutorial ? new Tutorial() : null;
@@ -133,8 +137,12 @@ export class MatchScene implements Scene {
 
     const { p1, p2 } = this;
     this.events = [];
-    p1.update(playerIntent(), p2);
-    p2.update(this.tut ? this.tut.dummyIntent(p1, p2) : this.opts.training ? IDLE_INTENT : this.ai.intent(), p1);
+    const vs = this.opts.versus;
+    p1.update(readIntent(vs ? KEYS.p1 : KEYS.solo), p2);
+    p2.update(
+      vs ? readIntent(KEYS.p2) : this.tut ? this.tut.dummyIntent(p1, p2) : this.opts.training ? IDLE_INTENT : this.ai.intent(),
+      p1,
+    );
     for (const p of [p1, p2]) {
       if (p.state === 'ult' && p.t === 0) {
         this.freeze = 45;
@@ -175,7 +183,7 @@ export class MatchScene implements Scene {
     const isUlt = a.state === 'ult';
     const hits = isUlt ? (m as UltDef).hits : 1;
     const blocked = b.canBlock;
-    const cpuScale = a === this.p2 && !this.practice ? this.ai.dmg : 1;
+    const cpuScale = a === this.p2 && this.vsCpu ? this.ai.dmg : 1;
     const base = Math.round((m.damage / hits) * a.def.dmg * cpuScale);
     return () => {
       a.hitsDone++;
@@ -218,8 +226,8 @@ export class MatchScene implements Scene {
       this.phase = 'over';
       this.phaseT = 0;
       const won = this.wins[0] >= 2;
-      won ? sfx.win() : sfx.lose();
-      if (game.profile) {
+      won || this.opts.versus ? sfx.win() : sfx.lose();
+      if (game.profile && this.vsCpu) {
         recordMatch(game.profile, {
           at: new Date().toISOString(), fighter: this.opts.p1.id, opponent: this.opts.p2.id,
           difficulty: game.difficulty, won, score: `${this.wins[0]}-${this.wins[1]}`,
@@ -325,9 +333,10 @@ export class MatchScene implements Scene {
     };
     bar(14, this.p1, this.shownHp[0], true);
     bar(W - 164, this.p2, this.shownHp[1], false);
-    const youName = game.profile?.username ?? 'P1';
-    text(ctx, `${this.p1.def.name} (${youName})`, 14, 22, { color: '#f3e6b0' });
-    text(ctx, (this.practice ? 'DUMMY ' : 'CPU ') + this.p2.def.name, W - 14, 22, { color: '#f3e6b0', align: 'right' });
+    const p1Label = this.opts.versus ? `P1 ${this.p1.def.name}` : `${this.p1.def.name} (${game.profile?.username ?? 'P1'})`;
+    text(ctx, p1Label, 14, 22, { color: '#f3e6b0' });
+    const p2Tag = this.opts.versus ? 'P2 ' : this.practice ? 'DUMMY ' : 'CPU ';
+    text(ctx, p2Tag + this.p2.def.name, W - 14, 22, { color: '#f3e6b0', align: 'right' });
 
     if (!this.practice) {
       for (let i = 0; i < 2; i++) { // round win pips
@@ -354,7 +363,7 @@ export class MatchScene implements Scene {
     };
     meter(14, this.p1, false);
     meter(W - 104, this.p2, true);
-    if (!this.practice) text(ctx, game.difficulty.toUpperCase(), W / 2, 212, { color: '#806878', align: 'center', shadow: null });
+    if (this.vsCpu) text(ctx, game.difficulty.toUpperCase(), W / 2, 212, { color: '#806878', align: 'center', shadow: null });
   }
 
   private ultBanner(ctx: CanvasRenderingContext2D) {
@@ -373,7 +382,8 @@ export class MatchScene implements Scene {
     if (this.phase === 'ko') {
       big(this.koText, '#ff3020', 5);
       if (this.phaseT > 70) {
-        const msg = this.roundWinner < 0 ? 'DRAW' : this.roundWinner === 0 ? 'YOU WIN THE ROUND' : 'CPU WINS THE ROUND';
+        const [a, b] = this.opts.versus ? ['P1 WINS', 'P2 WINS'] : ['YOU WIN', 'CPU WINS'];
+        const msg = this.roundWinner < 0 ? 'DRAW' : `${this.roundWinner === 0 ? a : b} THE ROUND`;
         text(ctx, msg, W / 2, 112, { size: 2, color: '#f3e6b0', align: 'center' });
       }
     }
@@ -382,10 +392,11 @@ export class MatchScene implements Scene {
       rect(ctx, 0, 0, W, H, '#000');
       ctx.globalAlpha = 1;
       const won = this.wins[0] >= 2;
-      big(won ? 'VICTORY' : 'DEFEAT', won ? '#ffd040' : '#ff3020', 5);
+      if (this.opts.versus) big(won ? 'P1 WINS!' : 'P2 WINS!', '#ffd040', 5);
+      else big(won ? 'VICTORY' : 'DEFEAT', won ? '#ffd040' : '#ff3020', 5);
       text(ctx, `${this.wins[0]} - ${this.wins[1]}`, W / 2, 118, { size: 2, align: 'center' });
       const p = game.profile;
-      if (p) text(ctx, `${p.username} RECORD: ${p.wins}W - ${p.losses}L`, W / 2, 138, { color: '#80c8f0', align: 'center' });
+      if (p && this.vsCpu) text(ctx, `${p.username} RECORD: ${p.wins}W - ${p.losses}L`, W / 2, 138, { color: '#80c8f0', align: 'center' });
       if (this.phaseT % 60 < 40) text(ctx, 'ENTER: REMATCH    ESC: MENU', W / 2, 160, { size: 2, color: '#f3e6b0', align: 'center' });
     }
   }

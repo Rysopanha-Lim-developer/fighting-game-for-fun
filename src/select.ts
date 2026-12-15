@@ -16,6 +16,11 @@ const ULT_DESC: Record<FighterDef['ult']['pose'], string> = {
   dash: 'LIGHTNING DASH SLASH',
 };
 
+export const VERSUS_KEYS = [
+  'P1: WASD MOVE   R/T PUNCH   F/G KICK   H ULTIMATE',
+  "P2: ARROWS MOVE   O/P PUNCH   L/; KICK   ' ULTIMATE",
+];
+
 function backdrop(ctx: CanvasRenderingContext2D) {
   chinatown.draw(ctx, game.frame);
   ctx.globalAlpha = 0.8;
@@ -37,26 +42,40 @@ export class CharSelectScene implements Scene {
   private sel = 0;
   private fighters = ROSTER.map((d) => new Fighter(d, 0, 1));
 
-  constructor(private toMenu: () => void, private training = false) {}
+  private p1Pick: FighterDef | null = null; // versus: P1 picks first, then P2
+
+  constructor(private toMenu: () => void, private mode: 'cpu' | 'training' | 'versus' = 'cpu') {}
 
   update() {
     this.fighters.forEach((f) => f.t++);
     if (menuLeft()) { this.sel = (this.sel + ROSTER.length - 1) % ROSTER.length; sfx.move(); }
     if (menuRight()) { this.sel = (this.sel + 1) % ROSTER.length; sfx.move(); }
-    if (menuBack()) { sfx.back(); this.toMenu(); }
+    if (menuBack()) {
+      sfx.back();
+      if (this.p1Pick) this.p1Pick = null;
+      else this.toMenu();
+    }
     if (menuOk()) {
       sfx.select();
       const me = ROSTER[this.sel];
+      if (this.mode === 'versus') {
+        if (!this.p1Pick) this.p1Pick = me;
+        else game.go(new StageSelectScene(this.p1Pick, me, this.toMenu, true));
+        return;
+      }
       const others = ROSTER.filter((d) => d !== me);
       const cpu = others[Math.floor(Math.random() * others.length)];
-      if (this.training) game.go(new MatchScene({ p1: me, p2: cpu, stage: chinatown, training: true, onExit: this.toMenu }));
+      if (this.mode === 'training') game.go(new MatchScene({ p1: me, p2: cpu, stage: chinatown, training: true, onExit: this.toMenu }));
       else game.go(new StageSelectScene(me, cpu, this.toMenu));
     }
   }
 
   draw(ctx: CanvasRenderingContext2D) {
     backdrop(ctx);
-    text(ctx, this.training ? 'TRAINING: CHOOSE FIGHTER' : 'CHOOSE YOUR FIGHTER', W / 2, 8, { size: 2, color: '#ffd040', align: 'center' });
+    const title = this.mode === 'training' ? 'TRAINING: CHOOSE FIGHTER'
+      : this.mode === 'versus' ? (this.p1Pick ? 'PLAYER 2: CHOOSE FIGHTER' : 'PLAYER 1: CHOOSE FIGHTER')
+      : 'CHOOSE YOUR FIGHTER';
+    text(ctx, title, W / 2, 8, { size: 2, color: '#ffd040', align: 'center' });
     this.fighters.forEach((f, i) => {
       const x = 12 + i * 92;
       const sel = i === this.sel;
@@ -65,6 +84,10 @@ export class CharSelectScene implements Scene {
       drawBig(ctx, f, x + 42, 128);
       if (!sel) { ctx.globalAlpha = 0.45; rect(ctx, x, 26, 84, 108, '#000'); ctx.globalAlpha = 1; }
       text(ctx, f.def.name, x + 42, 138, { color: sel ? '#ffd040' : '#a89098', align: 'center' });
+      if (this.p1Pick === f.def) {
+        rect(ctx, x + 2, 28, 16, 9, '#c02030');
+        text(ctx, 'P1', x + 10, 30, { color: '#fff', align: 'center' });
+      }
     });
 
     const d = ROSTER[this.sel];
@@ -91,25 +114,26 @@ export class StageSelectScene implements Scene {
   private sel = 0;
   private denied = 0;
 
-  constructor(private p1: FighterDef, private cpu: FighterDef, private toMenu: () => void) {}
+  constructor(private p1: FighterDef, private cpu: FighterDef, private toMenu: () => void, private versus = false) {}
 
   update() {
     if (this.denied > 0) this.denied--;
     if (menuLeft()) { this.sel = (this.sel + STAGES.length - 1) % STAGES.length; sfx.move(); }
     if (menuRight()) { this.sel = (this.sel + 1) % STAGES.length; sfx.move(); }
-    if (menuBack()) { sfx.back(); game.go(new CharSelectScene(this.toMenu)); }
+    if (menuBack()) { sfx.back(); game.go(new CharSelectScene(this.toMenu, this.versus ? 'versus' : 'cpu')); }
     if (menuOk()) {
       const stage = STAGES[this.sel];
       if (stage.locked) { sfx.back(); this.denied = 60; return; }
       sfx.select();
-      game.go(new MatchScene({ p1: this.p1, p2: this.cpu, stage, onExit: this.toMenu }));
+      game.go(new MatchScene({ p1: this.p1, p2: this.cpu, stage, versus: this.versus, onExit: this.toMenu }));
     }
   }
 
   draw(ctx: CanvasRenderingContext2D) {
     backdrop(ctx);
     text(ctx, 'CHOOSE A STAGE', W / 2, 10, { size: 2, color: '#ffd040', align: 'center' });
-    text(ctx, `${this.p1.name}   VS   CPU ${this.cpu.name}`, W / 2, 32, { color: '#f3e6b0', align: 'center' });
+    const vs = this.versus ? `P1 ${this.p1.name}   VS   P2 ${this.cpu.name}` : `${this.p1.name}   VS   CPU ${this.cpu.name}`;
+    text(ctx, vs, W / 2, 32, { color: '#f3e6b0', align: 'center' });
     STAGES.forEach((s, i) => {
       const x = 12 + i * 124, y = 60, w = 112, h = 66;
       const sel = i === this.sel;
@@ -129,8 +153,9 @@ export class StageSelectScene implements Scene {
       }
       text(ctx, s.name, x + w / 2, y + h + 8, { color: sel ? '#ffd040' : '#a89098', align: 'center' });
     });
-    if (this.denied > 0) text(ctx, 'THIS STAGE UNLOCKS IN A FUTURE UPDATE', W / 2, 160, { color: '#ff6050', align: 'center' });
-    text(ctx, `DIFFICULTY: ${game.difficulty.toUpperCase()}`, W / 2, 178, { color: '#80c8f0', align: 'center' });
+    if (this.denied > 0) text(ctx, 'THIS STAGE UNLOCKS IN A FUTURE UPDATE', W / 2, 148, { color: '#ff6050', align: 'center' });
+    if (this.versus) VERSUS_KEYS.forEach((line, i) => text(ctx, line, W / 2, 162 + i * 11, { color: i ? '#80c8f0' : '#ff8070', align: 'center' }));
+    else text(ctx, `DIFFICULTY: ${game.difficulty.toUpperCase()}`, W / 2, 178, { color: '#80c8f0', align: 'center' });
     text(ctx, 'A/D: CHOOSE  ENTER: FIGHT!  ESC: BACK', W / 2, 208, { color: '#806878', align: 'center' });
   }
 }

@@ -34,6 +34,15 @@ Other commands: `npm run build` (production build to `dist/`), `npm run preview`
 
 Menus: W/S or arrows to move, A/D to change, Enter to select, Esc to go back.
 
+**Versus mode (2 players, one keyboard):** both players share the keyboard, so P1 shifts left.
+
+| | Move / jump / crouch | Punch (light / heavy) | Kick (light / heavy) | Ultimate |
+|---|---|---|---|---|
+| **P1** | WASD | R / T | F / G | H |
+| **P2** | Arrow keys | O / P (or Numpad 4 / 5) | L / ; (or Numpad 1 / 2) | ' (or Numpad 6) |
+
+Cheap keyboards can drop keys when many are held at once ("ghosting"). That's a hardware limit.
+
 ---
 
 ## Fighters
@@ -51,6 +60,7 @@ Menus: W/S or arrows to move, A/D to change, Enter to select, Esc to go back.
 
 - **Best of 3:** 99-second rounds; a timeout goes to whoever has more HP.
 - **Difficulty:** easy, normal and hard change the CPU's reaction time (16, 8 or 4 frames), block chance, aggression, whiff punishing and damage (0.7x, 0.9x or 1x).
+- **Versus mode:** local 2-player on one keyboard. P1 picks, then P2 picks; mirror matches get alternate colours. Versus results don't affect your CPU record.
 - **Training mode:** pick a fighter and practice on an idle dummy. HP refills, the ultimate is always ready, and nothing is recorded.
 - **Tutorial:** forced on first launch, replayable from the menu. 11 steps: walk, jump, crouch, all 4 attacks, blocking, charging and using the ultimate.
 - **Controls guide:** in the menu.
@@ -107,9 +117,9 @@ tests/sim.ts    headless self-check (npm test)
 
 ## Roadmap
 
-1. **Local 2-player** on one keyboard (P2 on arrow keys and numpad).
-2. **Git repo + deploy** as a static site (e.g. Vercel) so friends can play vs CPU from a link.
-3. **Online versus**: needs a WebSocket server plus rollback netcode. This is the step where a backend becomes worth it.
+1. **LAN versus (next):** two devices on the same Wi-Fi. One hosts and shows a room code; the other joins with it. WebRTC peer-to-peer via PeerJS's free broker, delay-based lockstep netcode (~3 frames of input delay), and a separate Versus record.
+2. **Deploy** as a static site (e.g. Vercel) so friends can play vs CPU from a link.
+3. **Rollback netcode** for internet play, plus our own relay server if peer-to-peer connections fail too often.
 4. Real sprite-sheet art and music.
 5. The Underground Ring and Hell Gate stages.
 6. Crouching attacks, throws, and a special move per fighter.

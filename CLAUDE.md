@@ -41,4 +41,4 @@
 - Balance changes = edit data (`roster.ts`, `MOVES`, `combat.ts`), not logic.
 
 ## Roadmap (not built yet)
-Local 2-player, online play (would need a WebSocket backend + rollback netcode), real sprite art, the Underground Ring and Hell stages, git repo + deploy (static hosting, e.g. Vercel).
+LAN versus on two devices (agreed: WebRTC via PeerJS free broker, delay-based lockstep ~3 frames, host shows a room code, separate Versus record), rollback netcode, real sprite art, the Underground Ring and Hell stages, git repo + deploy (static hosting, e.g. Vercel).
