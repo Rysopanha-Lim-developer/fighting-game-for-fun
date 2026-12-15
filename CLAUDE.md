@@ -1,0 +1,44 @@
+# Lantern Fist (Fun-Game): project rules
+
+## This is an isolated FUN project
+- A personal game for stress relief. It is **not** related to the user's work projects (e.g. the flash sale project), other projects, DSA or system-design lessons, or the learning hub.
+- Never read, reference, copy from, or change any other project from here, and never use this game as an example in other projects or lessons.
+- **Just build.** No Learn-by-Doing / `TODO(human)` tasks, no quizzes, no long pre-build interviews. Explain briefly after building.
+- Ask only when a choice really changes the game (e.g. new mechanics, deploy target).
+
+## What it is
+1v1 16-bit (SNES-era) style fighting game in the browser, vs AI. Original characters and art (genre inspired by classic arcade fighters; never copy a real game's names, characters, art or music).
+
+## Stack
+- Vite + TypeScript + HTML `<canvas>` (2D API). **No UI framework, no backend, no game engine.**
+- Sound: synthesized with the Web Audio API (`src/audio.ts`), no audio files.
+- Art: pixel art drawn in code (`src/render.ts`, `src/stage.ts`); may be swapped for sprite sheets later.
+- Player data: `localStorage` key `lantern-fist.profile` (`src/profile.ts`).
+- Targets: any modern browser on Windows 11 and Ubuntu LTS.
+
+## Commands (PowerShell)
+- `npm install`: install dev dependencies
+- `npm run dev`: dev server at http://localhost:5173
+- `npm run build`: typecheck (`tsc`) + production build to `dist/`
+- `npm run preview`: serve the built `dist/`
+- `npm test`: headless gameplay self-check (`tests/sim.ts`); run it after gameplay changes
+
+## Code map (`src/`)
+- `main.ts`: canvas scaling + fixed 60 Hz game loop
+- `fighter.ts`: Fighter state machine, physics, shared move frame data
+- `roster.ts`: the 4 fighters' stats, palettes and ultimates
+- `combat.ts`: hit rules (damage, chip damage, meter gain)
+- `ai.ts`: CPU opponent; difficulty = reaction time + probabilities
+- `match.ts`: rounds (best of 3), HUD, hitstop, ultimate freeze, tutorial mode
+- `tutorial.ts`: step-by-step tutorial script
+- `menu.ts`, `select.ts`: menus, controls guide, records, name entry, character/stage select
+- `stage.ts`: Chinatown (playable), Underground Ring and Hell Gate (locked previews)
+- `gfx.ts`: pixel helpers + 3x5 bitmap font; `input.ts`: keyboard; `audio.ts`: sound
+
+## Conventions
+- Internal resolution 384x224, integer-scaled, `image-rendering: pixelated`.
+- All game logic runs in fixed steps (1 step = 1/60 s); timings are in frames.
+- Balance changes = edit data (`roster.ts`, `MOVES`, `combat.ts`), not logic.
+
+## Roadmap (not built yet)
+Local 2-player, online play (would need a WebSocket backend + rollback netcode), real sprite art, the Underground Ring and Hell stages, git repo + deploy (static hosting, e.g. Vercel).
