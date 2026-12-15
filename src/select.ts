@@ -14,7 +14,29 @@ const ULT_DESC: Record<FighterDef['ult']['pose'], string> = {
   barrage: 'SIX-HIT KICK FLURRY',
   slam: 'WIDE GROUND SHOCKWAVE',
   dash: 'LIGHTNING DASH SLASH',
+  grab: 'UNBLOCKABLE BODY SLAM',
+  teleport: 'VANISH, STRIKE FROM BEHIND',
+  beam: 'FULL-SCREEN PALM BEAM',
+  spin: 'SPINNING FLAME WHIRLWIND',
 };
+
+/** One row of small fighter cards; `tag` puts a badge (e.g. P1, FOE) on a card. */
+export function drawRosterRow(
+  ctx: CanvasRenderingContext2D, fighters: Fighter[], sel: number, y: number,
+  selColor = '#ffd040', tag?: (d: FighterDef) => [string, string] | null,
+) {
+  fighters.forEach((f, i) => {
+    const x = 8 + i * 46;
+    const on = i === sel;
+    rect(ctx, x - 1, y - 1, 46, 62, on ? selColor : '#3a2030');
+    rect(ctx, x, y, 44, 60, on ? '#3a1822' : '#1a0e16');
+    drawBig(ctx, f, x + 22, y + 50, 1);
+    if (!on) { ctx.globalAlpha = 0.45; rect(ctx, x, y, 44, 60, '#000'); ctx.globalAlpha = 1; }
+    text(ctx, f.def.name.split(' ')[0], x + 22, y + 53, { color: on ? '#ffd040' : '#a89098', align: 'center' });
+    const t = tag?.(f.def);
+    if (t) { rect(ctx, x + 1, y + 1, 4 * t[0].length + 3, 8, t[1]); text(ctx, t[0], x + 3, y + 2, { color: '#fff', shadow: null }); }
+  });
+}
 
 export const VERSUS_KEYS = [
   'P1: WASD MOVE   R/T PUNCH   F/G KICK   H ULTIMATE',
@@ -28,11 +50,11 @@ export function backdrop(ctx: CanvasRenderingContext2D) {
   ctx.globalAlpha = 1;
 }
 
-/** Draw a fighter at 2x, feet at (cx, footY). */
-export function drawBig(ctx: CanvasRenderingContext2D, f: Fighter, cx: number, footY: number) {
+/** Draw a fighter scaled (2x by default), feet at (cx, footY). */
+export function drawBig(ctx: CanvasRenderingContext2D, f: Fighter, cx: number, footY: number, scale = 2) {
   ctx.save();
   ctx.translate(cx, footY);
-  ctx.scale(2, 2);
+  ctx.scale(scale, scale);
   ctx.translate(-f.x, -GROUND);
   drawFighter(ctx, f);
   ctx.restore();
@@ -76,36 +98,26 @@ export class CharSelectScene implements Scene {
       : this.mode === 'versus' ? (this.p1Pick ? 'PLAYER 2: CHOOSE FIGHTER' : 'PLAYER 1: CHOOSE FIGHTER')
       : 'CHOOSE YOUR FIGHTER';
     text(ctx, title, W / 2, 8, { size: 2, color: '#ffd040', align: 'center' });
-    this.fighters.forEach((f, i) => {
-      const x = 12 + i * 92;
-      const sel = i === this.sel;
-      rect(ctx, x - 1, 25, 86, 110, sel ? '#ffd040' : '#3a2030');
-      rect(ctx, x, 26, 84, 108, sel ? '#3a1822' : '#1a0e16');
-      drawBig(ctx, f, x + 42, 128);
-      if (!sel) { ctx.globalAlpha = 0.45; rect(ctx, x, 26, 84, 108, '#000'); ctx.globalAlpha = 1; }
-      text(ctx, f.def.name, x + 42, 138, { color: sel ? '#ffd040' : '#a89098', align: 'center' });
-      if (this.p1Pick === f.def) {
-        rect(ctx, x + 2, 28, 16, 9, '#c02030');
-        text(ctx, 'P1', x + 10, 30, { color: '#fff', align: 'center' });
-      }
-    });
+    drawRosterRow(ctx, this.fighters, this.sel, 26, '#ffd040', (d) => (this.p1Pick === d ? ['P1', '#c02030'] : null));
 
+    // big preview of the highlighted fighter + their info
     const d = ROSTER[this.sel];
-    rect(ctx, 12, 147, W - 24, 66, 'rgba(20,10,20,0.85)');
-    text(ctx, `${d.name}  "${d.title}"`, 20, 151, { size: 2, color: '#ffd040' });
-    text(ctx, d.style, 20, 166, { color: '#c8a0b0' });
+    rect(ctx, 8, 94, W - 16, 118, 'rgba(20,10,20,0.85)');
+    drawBig(ctx, this.fighters[this.sel], 52, 206);
+    text(ctx, d.name, 100, 99, { size: 2, color: '#ffd040' });
+    text(ctx, `"${d.title}"  ${d.style}`, 100, 114, { color: '#c8a0b0' });
     const stat = (label: string, v: number, lo: number, hi: number, y: number) => {
-      const n = Math.round(1 + ((v - lo) / (hi - lo)) * 4);
-      text(ctx, label, 20, y, { color: '#e8d8e0' });
-      for (let i = 0; i < 5; i++) rect(ctx, 46 + i * 12, y, 10, 5, i < n ? '#f0c040' : '#3a2a30');
+      const n = Math.max(1, Math.min(5, Math.round(1 + ((v - lo) / (hi - lo)) * 4)));
+      text(ctx, label, 100, y, { color: '#e8d8e0' });
+      for (let i = 0; i < 5; i++) rect(ctx, 128 + i * 12, y, 10, 5, i < n ? '#f0c040' : '#3a2a30');
     };
-    stat('POWER', d.dmg, 0.8, 1.3, 177);
-    stat('SPEED', d.walk, 1.0, 1.8, 186);
-    stat('REACH', d.reach, 0.9, 1.35, 195);
-    stat('HEALTH', d.maxHp, 850, 1200, 204);
-    text(ctx, 'ULTIMATE', 200, 177, { color: '#80c8f0' });
-    text(ctx, d.ult.name, 200, 186, { size: 2, color: '#ff8040' });
-    text(ctx, ULT_DESC[d.ult.pose], 200, 201, { color: '#e8d8e0' });
+    stat('POWER', d.dmg, 0.85, 1.35, 128);
+    stat('SPEED', d.walk, 0.9, 2.0, 137);
+    stat('REACH', d.reach, 0.95, 1.35, 146);
+    stat('HEALTH', d.maxHp, 820, 1300, 155);
+    text(ctx, 'ULTIMATE', 100, 170, { color: '#80c8f0' });
+    text(ctx, d.ult.name, 100, 179, { size: 2, color: '#ff8040' });
+    text(ctx, ULT_DESC[d.ult.pose], 100, 195, { color: '#e8d8e0' });
     text(ctx, 'A/D: CHOOSE  ENTER: SELECT  ESC: BACK', W / 2, 218 - 1, { color: '#806878', align: 'center', shadow: null });
   }
 }

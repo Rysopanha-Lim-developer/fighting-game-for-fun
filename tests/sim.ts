@@ -37,6 +37,21 @@ for (const def of ROSTER) {
     assert.ok(connected, `${def.name} ${action} never connects at close range`);
   }
 }
+// 2b. the beam and the teleport reach a far-away opponent; the grab can't be blocked
+for (const id of ['hushen', 'sable']) {
+  const a = new Fighter(ROSTER.find((d) => d.id === id)!, 60, 1);
+  const b = new Fighter(ROSTER[0], 250, -1);
+  a.meter = 100;
+  a.update({ ...idle, attack: 'ult' }, b);
+  let connected = false;
+  for (let f = 0; f < 90 && !connected; f++) {
+    const hb = a.activeHitbox(), hurt = b.hurtbox();
+    if (hb && hurt && overlap(hb, hurt)) connected = true;
+    a.update(idle, b);
+  }
+  assert.ok(connected, `${id} ultimate should reach across the stage`);
+}
+assert.ok(ROSTER.find((d) => d.id === 'rook')!.ult.unblockable);
 
 // 3. a full best-of-3 match vs a player who does nothing: CPU must win 2-0 and the record is saved
 for (const cpu of ROSTER) {
@@ -142,4 +157,4 @@ for (const cpu of ROSTER) {
   assert.equal(game.profile.lan.w + game.profile.lan.l, 2, 'each device records its own LAN result');
 }
 
-console.log('selfcheck OK: hit rules, 20 moves, 5 CPU matches + records, training, local versus, LAN lockstep');
+console.log(`selfcheck OK: hit rules, ${ROSTER.length * 5} moves, ${ROSTER.length + 1} CPU matches + records, training, local versus, LAN lockstep`);

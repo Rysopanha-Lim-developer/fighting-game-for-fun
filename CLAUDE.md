@@ -29,7 +29,7 @@
 ## Code map (`src/`)
 - `main.ts`: canvas scaling + fixed 60 Hz game loop
 - `fighter.ts`: Fighter state machine, physics, shared move frame data
-- `roster.ts`: the 4 fighters' stats, palettes and ultimates
+- `roster.ts`: the 8 fighters' stats, palettes and ultimates (ultimate kinds: uppercut, barrage, slam, dash, grab, teleport, beam, spin)
 - `combat.ts`: hit rules (damage, chip damage, meter gain)
 - `ai.ts`: CPU opponent; difficulty = reaction time + probabilities
 - `match.ts`: rounds (best of 3), HUD, hitstop, ultimate freeze, tutorial mode
@@ -46,4 +46,4 @@
 - Balance changes = edit data (`roster.ts`, `MOVES`, `combat.ts`), not logic.
 
 ## Roadmap (not built yet)
-Deploy to Vercel (static site, GitHub repo already exists), more characters (next), rollback netcode, real sprite art.
+Deploy to Vercel (static site, GitHub repo already exists), character portraits on the select screen (sprite PNGs, in-match art stays code-drawn), rollback netcode, real sprite art.

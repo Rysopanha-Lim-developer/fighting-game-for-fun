@@ -10,7 +10,7 @@ import { NetMatchScene, type Net, type StartMsg } from './net';
 import { hostGame, joinGame } from './peer';
 import { ROSTER } from './roster';
 import { STAGES } from './stage';
-import { backdrop, CharSelectScene, drawBig } from './select';
+import { backdrop, CharSelectScene, drawBig, drawRosterRow } from './select';
 
 const leaveTo = (net: Net) => () => { net.close(); toMenu(); };
 
@@ -162,19 +162,12 @@ class OnlineSelectScene implements Scene {
     const net = this.net;
     text(ctx, 'PICK YOUR FIGHTER', W / 2, 8, { size: 2, color: '#ffd040', align: 'center' });
     text(ctx, `VS ${net.remoteName}   (YOU ARE ${net.isHost ? 'P1, LEFT' : 'P2, RIGHT'})`, W / 2, 24, { color: '#80c8f0', align: 'center' });
-    this.fighters.forEach((f, i) => {
-      const x = 12 + i * 92;
-      const sel = i === this.sel;
-      rect(ctx, x - 1, 33, 86, 106, sel ? (this.locked ? '#40d080' : '#ffd040') : '#3a2030');
-      rect(ctx, x, 34, 84, 104, sel ? '#3a1822' : '#1a0e16');
-      drawBig(ctx, f, x + 42, 132);
-      if (!sel) { ctx.globalAlpha = 0.45; rect(ctx, x, 34, 84, 104, '#000'); ctx.globalAlpha = 1; }
-      text(ctx, f.def.name, x + 42, 143, { color: sel ? '#ffd040' : '#a89098', align: 'center' });
-      if (this.remotePick === f.def.id) {
-        rect(ctx, x + 60, 36, 22, 9, '#2050c0');
-        text(ctx, 'FOE', x + 71, 38, { color: '#fff', align: 'center' });
-      }
-    });
+    drawRosterRow(ctx, this.fighters, this.sel, 34, this.locked ? '#40d080' : '#ffd040',
+      (d) => (this.remotePick === d.id ? ['FOE', '#2050c0'] : null));
+    const d = ROSTER[this.sel];
+    drawBig(ctx, this.fighters[this.sel], 40, 154, 1);
+    text(ctx, `${d.name}: ${d.ult.name}`, 60, 112, { size: 2, color: '#ffd040' });
+    text(ctx, `"${d.title}"  ${d.style}`, 60, 130, { color: '#c8a0b0' });
     const you = this.locked ? 'YOU: LOCKED IN' : 'YOU: CHOOSING';
     const them = this.remotePick ? `${net.remoteName}: READY` : `${net.remoteName}: CHOOSING`;
     text(ctx, you, 20, 160, { size: 2, color: this.locked ? '#40d080' : '#f3e6b0' });

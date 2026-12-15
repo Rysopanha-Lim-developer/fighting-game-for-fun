@@ -21,7 +21,8 @@ export interface Move {
 
 export interface UltDef extends Move {
   name: string;
-  pose: 'uppercut' | 'barrage' | 'slam' | 'dash';
+  pose: 'uppercut' | 'barrage' | 'slam' | 'dash' | 'grab' | 'teleport' | 'beam' | 'spin';
+  unblockable?: boolean;
   vx: number; // forward speed during active frames
   vy: number; // launch speed when active frames begin
   hits: number; // multi-hit ultimates spread hits across active frames
@@ -43,7 +44,7 @@ export interface FighterDef {
   reach: number; // hitbox width multiplier
   speed: number; // frame-data multiplier: < 1 = faster attacks
   bulk: number; // torso width in pixels
-  hair: 'topknot' | 'buns' | 'buzz' | 'long';
+  hair: 'topknot' | 'buns' | 'buzz' | 'long' | 'mohawk' | 'hood' | 'beard' | 'horns';
   palette: Palette;
   altPalette: Palette; // used for the CPU in mirror matches
   ult: UltDef;
@@ -96,6 +97,8 @@ export class Fighter {
 
   hurtbox(): Box | null {
     if (this.state === 'ko') return null;
+    const u = this.def.ult;
+    if (this.state === 'ult' && u.pose === 'teleport' && this.t < u.startup) return null; // vanished
     const crouch = this.low && (this.free || this.state === 'blockstun');
     const h = crouch ? 28 : this.grounded ? 46 : 40;
     return { x: this.x - 7, y: this.y - h, w: 14, h };
@@ -173,6 +176,11 @@ export class Fighter {
         const m = this.move!;
         if (this.state === 'ult' && this.t >= m.startup && this.t < m.startup + m.active) {
           const u = m as UltDef;
+          if (this.t === m.startup && u.pose === 'teleport') { // reappear just behind the opponent
+            const dir = opp.x >= this.x ? 1 : -1;
+            this.x = Math.max(STAGE_LEFT, Math.min(STAGE_RIGHT, opp.x + dir * 22));
+            this.facing = this.x <= opp.x ? 1 : -1;
+          }
           this.vx = u.vx * this.facing; // sustained during active frames (dashes, barrages)
           if (this.t === m.startup && u.vy) this.vy = u.vy;
         }

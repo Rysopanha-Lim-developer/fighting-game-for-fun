@@ -194,7 +194,7 @@ export class MatchScene implements Scene {
     const action = a.action!;
     const isUlt = a.state === 'ult';
     const hits = isUlt ? (m as UltDef).hits : 1;
-    const blocked = b.canBlock;
+    const blocked = b.canBlock && !(isUlt && (m as UltDef).unblockable);
     const cpuScale = a === this.p2 && this.vsCpu ? this.ai.dmg : 1;
     const base = Math.round((m.damage / hits) * a.def.dmg * cpuScale);
     return () => {
@@ -294,6 +294,25 @@ export class MatchScene implements Scene {
         break;
       case 'dash':
         if (active) for (let i = 0; i < 3; i++) add(f.x - f.facing * r() * 10, f.y - 10 - r() * 30, -f.facing * 0.3, 0, ['#ff2040', '#a01830', '#ffffff'][(r() * 3) | 0]);
+        break;
+      case 'grab':
+        if (f.t === u.startup + u.active + 12) { // the slam lands
+          this.shake = 12;
+          for (let i = 0; i < 24; i++) add(f.x + f.facing * 14 + (r() - 0.5) * 30, GROUND - r() * 3, (r() - 0.5) * 2, -1 - r() * 2.5, ['#c8a070', '#ffffff'][(r() * 2) | 0]);
+        }
+        break;
+      case 'teleport':
+        if (f.t === 1 || f.t === u.startup) // smoke where she vanishes and where she reappears
+          for (let i = 0; i < 18; i++) add(f.x + (r() - 0.5) * 20, f.y - r() * 44, (r() - 0.5) * 1.2, -r(), ['#30f0e0', '#5a6478', '#ffffff'][(r() * 3) | 0]);
+        break;
+      case 'beam':
+        if (f.t < u.startup) add(f.x + f.facing * 4 + (r() - 0.5) * 24, f.y - 40 + (r() - 0.5) * 24, 0, 0, '#ffd040');
+        break;
+      case 'spin':
+        if (active) for (let i = 0; i < 3; i++) {
+          const a = r() * 6.28;
+          add(f.x + Math.cos(a) * 18, f.y - 22 + Math.sin(a) * 20, Math.cos(a) * 0.6, -0.8, ['#ff6a10', '#ffd040', '#c81e1e'][(r() * 3) | 0]);
+        }
         break;
     }
   }

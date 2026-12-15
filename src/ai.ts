@@ -62,7 +62,8 @@ export class AI {
     const REACH = this.reach;
     const r = Math.random;
     const frames = p.think + Math.floor(r() * p.think); // jitter so the AI isn't metronomic
-    if (me.meter >= 100 && d < 45 && r() < p.ult) return { ...IDLE, attack: 'ult', frames };
+    const ultRange = me.def.ult.pose === 'beam' || me.def.ult.pose === 'teleport' ? 200 : 45;
+    if (me.meter >= 100 && d < ultRange && r() < p.ult) return { ...IDLE, attack: 'ult', frames };
     if (d < REACH && r() < p.attack) {
       const close: AttackKey[] = ['lp', 'lk', 'lp', 'hp'];
       const far: AttackKey[] = ['hk', 'hp', 'lk', 'hk'];

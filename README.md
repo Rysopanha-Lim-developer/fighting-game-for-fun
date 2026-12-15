@@ -1,6 +1,6 @@
 # Lantern Fist 🏮👊
 
-A 1v1, 16-bit (SNES-era) style fighting game that runs in the browser. Four original fighters battle under the lanterns of Chinatown, best of 3 rounds, against a CPU on easy, normal or hard.
+A 1v1, 16-bit (SNES-era) style fighting game that runs in the browser. Eight original fighters battle across three stages, best of 3 rounds, against a CPU on easy, normal or hard.
 
 > Personal fun project, isolated from all other work and study projects.
 
@@ -55,6 +55,10 @@ Cheap keyboards can drop keys when many are held at once ("ghosting"). That's a 
 | **Mei Lin, "Jade Viper"** (F) | Lightning-fast kicks | fastest attacks, low damage, 900 HP | **Thousand Fangs**: 6-hit kick flurry |
 | **Kane Vasko, "The Breaker"** (M) | Heavy brawler | slow, 1.3x damage, 1200 HP | **Earthsplitter**: wide ground shockwave |
 | **Nyx Sato, "Crimson"** (F) | Long-reach striker | 1.35x reach, 850 HP | **Crimson Eclipse**: lightning dash slash |
+| **Rook Hale, "The Bouncer"** (M) | Ring giant | 1.35x power, 1300 HP, slowest | **Last Call**: unblockable grab and body slam (whiff it and you are wide open) |
+| **Sable Quinn, "Neon Wraith"** (F) | Fastest striker | 2.0 walk speed, 820 HP | **Vanishing Strike**: vanishes and reappears behind the opponent, from any range |
+| **Hu Shen, "Old Tiger"** (M) | Old master | balanced, 950 HP | **Tiger Roar**: palm beam that crosses most of the screen |
+| **Ryn Vex, "Hellcat"** (F) | Fire dancer | quick, 880 HP | **Inferno Spiral**: spinning flame whirlwind that hits on both sides |
 
 **Ultimate meter:** only **landed** hits charge it (light +8, heavy +14). Blocked or missed hits give nothing, and an ultimate never refunds meter. When it's full, press L. The screen freezes, the move's name appears, and the attack fires.
 
@@ -106,7 +110,7 @@ src/
   main.ts       canvas scaling, fixed-timestep loop, first-launch flow
   game.ts       global state + scene switching
   fighter.ts    Fighter state machine (idle/walk/jump/attack/hitstun/...), physics, frame data
-  roster.ts     the 4 fighters: stats, palettes, ultimates
+  roster.ts     the 8 fighters: stats, palettes, ultimates
   combat.ts     hit rules: damage, chip damage, meter gain
   ai.ts         CPU opponent and difficulty tuning
   match.ts      rounds, timer, HUD, hitstop, ultimate freeze, tutorial mode, records
@@ -129,8 +133,9 @@ tests/sim.ts    headless self-check (npm test)
 
 1. **Deploy** as a static site (e.g. Vercel) so friends can play vs CPU from a link.
 2. **Rollback netcode** for internet play, plus our own relay server if peer-to-peer connections fail too often.
+3. Character portraits (PNG) on the select screens; in-match fighters stay code-drawn.
 4. Real sprite-sheet art and music.
-6. Crouching attacks, throws, and a special move per fighter.
+5. Crouching attacks, throws, and a special move per fighter.
 
 ## Known limitations
 
@@ -163,7 +168,7 @@ tests/sim.ts    headless self-check (npm test)
 
 | # | Requirement | Where |
 |---|---|---|
-| 1 | 4 fighters, 2 men 2 women | `roster.ts`: Long Wei, Kane Vasko (M); Mei Lin, Nyx Sato (F) |
+| 1 | 4 fighters, 2 men 2 women (now 8: 4 men, 4 women) | `roster.ts`: Long Wei, Kane Vasko, Rook Hale, Hu Shen (M); Mei Lin, Nyx Sato, Sable Quinn, Ryn Vex (F) |
 | 2 | Punches, kicks, one ultimate each, charged by landing hits | `fighter.ts`, `combat.ts`, `roster.ts` |
 | 3 | Chinatown first; Underground Ring and Hell were locked in v1, now all three are playable | `stage.ts`, `select.ts` |
 | 4 | Easy, normal, hard | `ai.ts` |

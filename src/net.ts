@@ -12,7 +12,7 @@ import { STAGES } from './stage';
 
 /** Inputs are applied this many frames after they're pressed, so they reach the other device in time. */
 export const INPUT_DELAY = 3;
-export const PROTOCOL = 2; // bump when messages change; mismatched versions refuse to play
+export const PROTOCOL = 3; // bump when messages change; mismatched versions refuse to play
 const TIMEOUT_MS = 6000;
 
 export type StartMsg = { t: 'start'; m: number; p1: string; p2: string; stage: string; names: [string, string] };

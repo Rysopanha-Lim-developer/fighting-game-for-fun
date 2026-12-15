@@ -45,6 +45,11 @@ const POSES = {
   ultUp: () => with_(POSES.jump(), { fa: [[3, -37], [7, -47], [8, -57]], neck: [2, -38], head: [3, -44] }),
   raise: () => with_(stand(), { neck: [0, -37], fa: [[3, -36], [4, -46], [2, -54]], ba: [[-1, -36], [-2, -46], [0, -54]] }),
   slam: () => with_(POSES.crouch(), { neck: [4, -25], head: [6, -31], fa: [[4, -24], [10, -14], [14, -2]], ba: [[0, -24], [6, -14], [10, -2]] }),
+  grab: () => with_(stand(), { neck: [3, -36], fa: [[3, -35], [10, -33], [16, -33]], ba: [[0, -35], [8, -31], [14, -29]] }),
+  charge: () => with_(stand(), { neck: [-1, -36], fa: [[2, -34], [-2, -30], [-4, -35]], ba: [[-1, -34], [-5, -29], [-6, -33]] }),
+  palms: () => with_(stand(), {
+    neck: [3, -36], head: [4, -42], fa: [[4, -35], [11, -34], [18, -35]], ba: [[1, -35], [9, -33], [17, -32]], bl: [[-2, -20], [-6, -10], [-10, 0]],
+  }),
   lunge: (): Pose => ({
     hip: [0, -18], neck: [7, -32], head: [10, -37],
     fa: [[7, -30], [15, -30], [23, -30]], ba: [[5, -30], [0, -26], [-4, -28]],
@@ -76,6 +81,13 @@ function poseFor(f: Fighter): Pose {
         case 'barrage': return f.t < u.startup || f.t >= end ? stand() : Math.floor(f.t / 3) % 2 ? POSES.lk() : POSES.hk();
         case 'slam': return f.t < u.startup ? lerpPose(stand(), POSES.raise(), f.t / u.startup) : f.t < end + 12 ? POSES.slam() : stand();
         case 'dash': return f.t < u.startup ? POSES.crouch() : f.t < end ? POSES.lunge() : stand();
+        case 'grab':
+          if (f.t < u.startup) return lerpPose(stand(), POSES.grab(), f.t / u.startup);
+          if (f.t < end) return POSES.grab();
+          return f.t < end + 12 ? POSES.raise() : f.t < end + 24 ? POSES.slam() : stand();
+        case 'teleport': return f.t < u.startup ? POSES.crouch() : f.t < end ? POSES.lunge() : stand();
+        case 'beam': return f.t < u.startup ? lerpPose(stand(), POSES.charge(), f.t / u.startup) : f.t < end ? POSES.palms() : stand();
+        case 'spin': return f.t < u.startup ? POSES.crouch() : f.t < end ? POSES.hk() : stand();
       }
       return stand();
     }
@@ -98,18 +110,52 @@ function poseFor(f: Fighter): Pose {
 
 const OUTLINE = '#120a10';
 
+const HORN = '#e0d0b0';
+
 export function drawFighter(ctx: CanvasRenderingContext2D, f: Fighter) {
   const pose = poseFor(f);
   const pal: Palette = f.flash > 0 && f.flash % 2 === 0
     ? { skin: '#fff', hair: '#fff', top: '#fff', trim: '#fff', pants: '#fff', belt: '#fff', shoes: '#fff' }
     : f.palette;
-  const X = (p: P) => f.x + p[0] * f.facing;
+  const u = f.def.ult;
+  const ultActive = f.state === 'ult' && f.t >= u.startup && f.t < u.startup + u.active;
+  // spin ultimate: flip every 3 frames so the fighter whirls
+  const face = ultActive && u.pose === 'spin' && Math.floor(f.t / 3) % 2 ? -f.facing : f.facing;
+  const X = (p: P) => f.x + p[0] * face;
   const Y = (p: P) => f.y + p[1];
-
-  // ground shadow
-  ctx.globalAlpha = 0.35;
-  rect(ctx, f.x - 10, 199, 20, 3, '#000');
+  // teleport ultimate: fade out while vanishing
+  const vanishing = f.state === 'ult' && u.pose === 'teleport' && f.t < u.startup;
+  if (vanishing) ctx.globalAlpha = Math.max(0.05, 1 - f.t / u.startup);
+  drawBody(ctx, f, pose, pal, face, X, Y);
   ctx.globalAlpha = 1;
+  if (ultActive && u.pose === 'beam') drawBeam(ctx, f, X(pose.fa[2]), Y(pose.fa[2]));
+}
+
+function drawBeam(ctx: CanvasRenderingContext2D, f: Fighter, hx: number, hy: number) {
+  const len = f.def.ult.box.w * f.def.reach;
+  const wob = Math.sin(f.t * 0.9) * 1.5;
+  const x0 = f.facing === 1 ? hx : hx - len;
+  ctx.globalAlpha = 0.5;
+  rect(ctx, x0, hy - 9 - wob, len, 18 + wob * 2, '#ff9a20');
+  ctx.globalAlpha = 1;
+  rect(ctx, x0, hy - 5 - wob / 2, len, 10 + wob, '#ffd040');
+  rect(ctx, x0, hy - 2, len, 4, '#fffbe0');
+  for (let i = 0; i < 6; i++) { // tiger stripes rushing along the beam
+    const sx = ((f.t * 6 + i * 37) % len) * f.facing;
+    rect(ctx, hx + sx, hy - 5, 2, 10, '#c05010');
+  }
+}
+
+function drawBody(
+  ctx: CanvasRenderingContext2D, f: Fighter, pose: Pose, pal: Palette, face: number,
+  X: (p: P) => number, Y: (p: P) => number,
+) {
+
+  // ground shadow (keeps any fade the caller set)
+  const alpha = ctx.globalAlpha;
+  ctx.globalAlpha = alpha * 0.35;
+  rect(ctx, f.x - 10, 199, 20, 3, '#000');
+  ctx.globalAlpha = alpha;
 
   // each part: outline pass then fill pass, so overlapping limbs stay readable
   const limb = (pts: P[], upperW: number, lowerW: number, upper: string, lower: string, end: string, endSize: number) => {
@@ -123,13 +169,16 @@ export function drawFighter(ctx: CanvasRenderingContext2D, f: Fighter) {
   const arm = (pts: P[]) => limb(pts, 4 + big, 4 + big, pal.skin, pal.skin, pal.trim, 4 + big);
   const leg = (pts: P[]) => limb(pts, 6 + big, 5 + big, pal.pants, pal.pants, pal.shoes, 5);
   const hx = X(pose.head), hy = Y(pose.head);
-  const backX = f.facing === 1 ? hx - 4 : hx + 2; // the back-of-head column
-  const blob = (x: number, y: number, w: number, h: number) => {
+  const hair = f.def.hair;
+  const backX = face === 1 ? hx - 4 : hx + 2; // the back-of-head column
+  const blob = (x: number, y: number, w: number, h: number, color = pal.hair) => {
     rect(ctx, x - 1, y - 1, w + 2, h + 2, OUTLINE);
-    rect(ctx, x, y, w, h, pal.hair);
+    rect(ctx, x, y, w, h, color);
   };
 
-  if (f.def.hair === 'long') blob(backX - (f.facing === 1 ? 1 : 0), hy - 5, 4, 18); // hair behind the body
+  // hair (or hood scarf) hanging behind the body
+  if (hair === 'long' || hair === 'horns') blob(backX - (face === 1 ? 1 : 0), hy - 5, 4, 18);
+  if (hair === 'hood') blob(backX - (face === 1 ? 2 : -1), hy - 2, 3, 12, pal.trim);
   arm(pose.ba);
   leg(pose.bl);
   // torso + belt
@@ -140,14 +189,32 @@ export function drawFighter(ctx: CanvasRenderingContext2D, f: Fighter) {
   rect(ctx, X(pose.hip) - tw / 2 - 1, Y(pose.hip) - 2, tw + 2, 3, pal.belt);
   leg(pose.fl);
 
-  // hair pieces that sit above the head
-  if (f.def.hair === 'topknot') blob(hx - 2 - f.facing * 2, hy - 9, 4, 4);
-  if (f.def.hair === 'buns') { blob(hx - 6, hy - 8, 4, 4); blob(hx + 3, hy - 8, 4, 4); }
-  // head: face, hair cap, eye
+  // pieces that sit above the head
+  if (hair === 'topknot') blob(hx - 2 - face * 2, hy - 9, 4, 4);
+  if (hair === 'buns') { blob(hx - 6, hy - 8, 4, 4); blob(hx + 3, hy - 8, 4, 4); }
+  if (hair === 'mohawk') blob(hx - 1 - face, hy - 10, 3, 6);
+  if (hair === 'horns') { blob(hx - 5, hy - 9, 2, 4, HORN); blob(hx + 4, hy - 9, 2, 4, HORN); }
+
+  // head
   rect(ctx, hx - 5, hy - 6, 11, 11, OUTLINE);
   rect(ctx, hx - 4, hy - 5, 9, 9, pal.skin);
-  rect(ctx, hx - 4, hy - 5, 9, f.def.hair === 'buzz' ? 2 : 3, pal.hair);
-  if (f.def.hair !== 'buzz') rect(ctx, backX, hy - 5, 3, f.def.hair === 'long' ? 9 : 7, pal.hair);
-  rect(ctx, hx + f.facing * 2, hy - 1, 1, 2, OUTLINE);
+  let eyeY = hy - 1;
+  switch (hair) {
+    case 'buzz': rect(ctx, hx - 4, hy - 5, 9, 2, pal.hair); break;
+    case 'mohawk': rect(ctx, hx - 1 - face, hy - 5, 3, 2, pal.hair); break;
+    case 'beard': // bald, white brows, long beard
+      rect(ctx, hx + face * 2 - 1, hy - 3, 3, 1, pal.hair);
+      blob(face === 1 ? hx - 1 : hx - 3, hy + 2, 5, 7);
+      break;
+    case 'hood': // hood covers everything but a slit for the eyes
+      rect(ctx, hx - 4, hy - 5, 9, 9, pal.hair);
+      rect(ctx, face === 1 ? hx : hx - 4, hy - 3, 5, 3, pal.skin);
+      eyeY = hy - 3;
+      break;
+    default:
+      rect(ctx, hx - 4, hy - 5, 9, 3, pal.hair);
+      rect(ctx, backX, hy - 5, 3, hair === 'long' || hair === 'horns' ? 9 : 7, pal.hair);
+  }
+  rect(ctx, hx + face * 2, eyeY, 1, 2, hair === 'hood' ? pal.trim : OUTLINE); // neon eyes for the wraith
   arm(pose.fa);
 }
