@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "host": "vite --host",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vite build --ssr tests/sim.ts --outDir .sim --emptyOutDir && node .sim/sim.js"
@@ -12,5 +13,8 @@
   "devDependencies": {
     "typescript": "^7.0.2",
     "vite": "^8.4.3"
+  },
+  "dependencies": {
+    "peerjs": "^1.5.5"
   }
 }

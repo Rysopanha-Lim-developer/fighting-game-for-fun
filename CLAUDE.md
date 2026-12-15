@@ -11,6 +11,8 @@
 
 ## Stack
 - Vite + TypeScript + HTML `<canvas>` (2D API). **No UI framework, no backend, no game engine.**
+- LAN versus: `peerjs` (WebRTC; the free PeerJS cloud server only does the handshake). Only `src/peer.ts` imports it.
+- Hosting (when deployed): Vercel, static site.
 - Sound: synthesized with the Web Audio API (`src/audio.ts`), no audio files.
 - Art: pixel art drawn in code (`src/render.ts`, `src/stage.ts`); may be swapped for sprite sheets later.
 - Player data: `localStorage` key `lantern-fist.profile` (`src/profile.ts`).
@@ -19,6 +21,7 @@
 ## Commands (PowerShell)
 - `npm install`: install dev dependencies
 - `npm run dev`: dev server at http://localhost:5173
+- `npm run host`: dev server also reachable on the Wi-Fi (for LAN play)
 - `npm run build`: typecheck (`tsc`) + production build to `dist/`
 - `npm run preview`: serve the built `dist/`
 - `npm test`: headless gameplay self-check (`tests/sim.ts`); run it after gameplay changes
@@ -31,6 +34,8 @@
 - `ai.ts`: CPU opponent; difficulty = reaction time + probabilities
 - `match.ts`: rounds (best of 3), HUD, hitstop, ultimate freeze, tutorial mode
 - `tutorial.ts`: step-by-step tutorial script
+- `net.ts`: LAN netcode (protocol, validation, delay-based lockstep, desync check); `peer.ts`: PeerJS host/join; `online.ts`: LAN lobby screens
+- Netcode rule: gameplay must stay deterministic (no `Math.random`/time in game logic; randomness only in visuals) or LAN matches desync. `npm test` checks this.
 - `menu.ts`, `select.ts`: menus, controls guide, records, name entry, character/stage select
 - `stage.ts`: Chinatown (playable), Underground Ring and Hell Gate (locked previews)
 - `gfx.ts`: pixel helpers + 3x5 bitmap font; `input.ts`: keyboard; `audio.ts`: sound
@@ -41,4 +46,4 @@
 - Balance changes = edit data (`roster.ts`, `MOVES`, `combat.ts`), not logic.
 
 ## Roadmap (not built yet)
-LAN versus on two devices (agreed: WebRTC via PeerJS free broker, delay-based lockstep ~3 frames, host shows a room code, separate Versus record), rollback netcode, real sprite art, the Underground Ring and Hell stages, git repo + deploy (static hosting, e.g. Vercel).
+Deploy to Vercel, rollback netcode, real sprite art, the Underground Ring and Hell stages, git repo + deploy (static hosting, e.g. Vercel).

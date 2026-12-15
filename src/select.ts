@@ -21,7 +21,7 @@ export const VERSUS_KEYS = [
   "P2: ARROWS MOVE   O/P PUNCH   L/; KICK   ' ULTIMATE",
 ];
 
-function backdrop(ctx: CanvasRenderingContext2D) {
+export function backdrop(ctx: CanvasRenderingContext2D) {
   chinatown.draw(ctx, game.frame);
   ctx.globalAlpha = 0.8;
   rect(ctx, 0, 0, W, 224, '#05030a');
@@ -29,7 +29,7 @@ function backdrop(ctx: CanvasRenderingContext2D) {
 }
 
 /** Draw a fighter at 2x, feet at (cx, footY). */
-function drawBig(ctx: CanvasRenderingContext2D, f: Fighter, cx: number, footY: number) {
+export function drawBig(ctx: CanvasRenderingContext2D, f: Fighter, cx: number, footY: number) {
   ctx.save();
   ctx.translate(cx, footY);
   ctx.scale(2, 2);

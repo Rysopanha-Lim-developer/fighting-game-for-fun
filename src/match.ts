@@ -21,13 +21,15 @@ export interface MatchOpts {
   stage: Stage;
   tutorial?: boolean;
   training?: boolean; // idle dummy, endless HP, ultimate always ready
-  versus?: boolean; // local 2-player on one keyboard
+  versus?: boolean; // 2 human players
+  online?: boolean; // inputs come from NetMatchScene via netIntents; no pause, no local menus
+  names?: [string, string];
   onExit: () => void;
 }
 
 const IDLE_INTENT: Intent = { left: false, right: false, up: false, down: false, attack: null };
 
-function readIntent(k: KeyMap): Intent {
+export function readIntent(k: KeyMap): Intent {
   const held = (codes: string[]) => input.down(...codes);
   const tap = (codes: string[]) => input.pressed(...codes);
   return {
@@ -62,6 +64,14 @@ export class MatchScene implements Scene {
   private get practice() { return !!this.tut || !!this.opts.training; }
   /** A real match against the CPU: the only kind that counts toward the profile record. */
   private get vsCpu() { return !this.practice && !this.opts.versus; }
+  netIntents: [Intent, Intent] = [IDLE_INTENT, IDLE_INTENT];
+  get over() { return this.phase === 'over'; }
+
+  /** Fingerprint of the gameplay state; both devices must produce the same string every frame. */
+  checksum() {
+    const f = (p: Fighter) => [p.x, p.y, p.vx, p.vy, p.hp, p.meter, p.state, p.t].join(':');
+    return `${f(this.p1)}|${f(this.p2)}|${this.wins}|${this.timer}|${this.phase}`;
+  }
 
   constructor(private opts: MatchOpts) {
     this.tut = opts.tutorial ? new Tutorial() : null;
@@ -91,7 +101,7 @@ export class MatchScene implements Scene {
 
   update() {
     if (this.paused) return this.updatePause();
-    if ((this.phase === 'fight' || this.phase === 'intro') && input.pressed('Escape')) {
+    if (!this.opts.online && (this.phase === 'fight' || this.phase === 'intro') && input.pressed('Escape')) {
       this.paused = true;
       this.pauseSel = 0;
       return;
@@ -125,6 +135,7 @@ export class MatchScene implements Scene {
         if (this.phaseT >= 170) this.endRound();
         break;
       case 'over':
+        if (this.opts.online) break; // NetMatchScene handles rematch/leave with the other device
         if (input.pressed('Enter', 'Space')) { sfx.select(); game.go(new MatchScene(this.opts)); }
         if (input.pressed('Escape')) { sfx.back(); this.exit(); }
         break;
@@ -138,11 +149,12 @@ export class MatchScene implements Scene {
     const { p1, p2 } = this;
     this.events = [];
     const vs = this.opts.versus;
-    p1.update(readIntent(vs ? KEYS.p1 : KEYS.solo), p2);
-    p2.update(
+    const [i1, i2] = this.opts.online ? this.netIntents : [
+      readIntent(vs ? KEYS.p1 : KEYS.solo),
       vs ? readIntent(KEYS.p2) : this.tut ? this.tut.dummyIntent(p1, p2) : this.opts.training ? IDLE_INTENT : this.ai.intent(),
-      p1,
-    );
+    ];
+    p1.update(i1, p2);
+    p2.update(i2, p1);
     for (const p of [p1, p2]) {
       if (p.state === 'ult' && p.t === 0) {
         this.freeze = 45;
@@ -333,10 +345,11 @@ export class MatchScene implements Scene {
     };
     bar(14, this.p1, this.shownHp[0], true);
     bar(W - 164, this.p2, this.shownHp[1], false);
-    const p1Label = this.opts.versus ? `P1 ${this.p1.def.name}` : `${this.p1.def.name} (${game.profile?.username ?? 'P1'})`;
+    const names = this.opts.names;
+    const p1Label = names ? `${names[0]} (${this.p1.def.name})` : this.opts.versus ? `P1 ${this.p1.def.name}` : `${this.p1.def.name} (${game.profile?.username ?? 'P1'})`;
     text(ctx, p1Label, 14, 22, { color: '#f3e6b0' });
-    const p2Tag = this.opts.versus ? 'P2 ' : this.practice ? 'DUMMY ' : 'CPU ';
-    text(ctx, p2Tag + this.p2.def.name, W - 14, 22, { color: '#f3e6b0', align: 'right' });
+    const p2Label = names ? `${names[1]} (${this.p2.def.name})` : (this.opts.versus ? 'P2 ' : this.practice ? 'DUMMY ' : 'CPU ') + this.p2.def.name;
+    text(ctx, p2Label, W - 14, 22, { color: '#f3e6b0', align: 'right' });
 
     if (!this.practice) {
       for (let i = 0; i < 2; i++) { // round win pips
@@ -382,7 +395,7 @@ export class MatchScene implements Scene {
     if (this.phase === 'ko') {
       big(this.koText, '#ff3020', 5);
       if (this.phaseT > 70) {
-        const [a, b] = this.opts.versus ? ['P1 WINS', 'P2 WINS'] : ['YOU WIN', 'CPU WINS'];
+        const [a, b] = this.opts.names ? this.opts.names.map((n) => `${n} WINS`) : this.opts.versus ? ['P1 WINS', 'P2 WINS'] : ['YOU WIN', 'CPU WINS'];
         const msg = this.roundWinner < 0 ? 'DRAW' : `${this.roundWinner === 0 ? a : b} THE ROUND`;
         text(ctx, msg, W / 2, 112, { size: 2, color: '#f3e6b0', align: 'center' });
       }
@@ -392,7 +405,10 @@ export class MatchScene implements Scene {
       rect(ctx, 0, 0, W, H, '#000');
       ctx.globalAlpha = 1;
       const won = this.wins[0] >= 2;
-      if (this.opts.versus) big(won ? 'P1 WINS!' : 'P2 WINS!', '#ffd040', 5);
+      if (this.opts.versus) {
+        const who = this.opts.names?.[won ? 0 : 1] ?? (won ? 'P1' : 'P2');
+        big(`${who} WINS!`, '#ffd040', who.length > 6 ? 3 : 5);
+      }
       else big(won ? 'VICTORY' : 'DEFEAT', won ? '#ffd040' : '#ff3020', 5);
       text(ctx, `${this.wins[0]} - ${this.wins[1]}`, W / 2, 118, { size: 2, align: 'center' });
       const p = game.profile;

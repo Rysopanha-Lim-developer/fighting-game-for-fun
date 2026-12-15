@@ -94,4 +94,50 @@ for (const cpu of ROSTER) {
   assert.equal(game.profile.history.length, 0, 'versus must not touch the CPU record');
 }
 
-console.log('selfcheck OK: hit rules, 20 moves connect, 5 CPU matches + records, training, local versus');
+// 7. LAN lockstep: two simulated devices with laggy, jittery (but ordered) links play a full match
+//    with random inputs; both must end in exactly the same state with no desync.
+{
+  const { Net, NetMatchScene, pack, unpack } = await import('../src/net');
+  const { rng } = await import('../src/gfx');
+  for (let n = 0; n < 64; n++) assert.equal(pack(unpack(n & 0b1101111)), n & 0b1101111); // attack ids 0..5 round-trip
+  game.profile = createProfile('TEST');
+  const host = new Net(true), guest = new Net(false);
+  let tick = 0;
+  const link = (to: InstanceType<typeof Net>, seed: number) => {
+    const r = rng(seed);
+    const q: { at: number; msg: unknown }[] = [];
+    let last = 0;
+    return {
+      send: (m: unknown) => { last = Math.max(last, tick + 1 + Math.floor(r() * 6)); q.push({ at: last, msg: JSON.parse(JSON.stringify(m)) }); },
+      flush: () => { while (q.length && q[0].at <= tick) to.receive(q.shift()!.msg); },
+    };
+  };
+  const toGuest = link(guest, 1), toHost = link(host, 2);
+  host.send = toGuest.send; guest.send = toHost.send;
+  host.status = guest.status = 'open';
+  // malformed / hostile messages are ignored
+  host.receive({ t: 'in', m: 'x', f: 1, i: 1 }); host.receive(null); host.receive({ t: 'start', m: 9, p1: 'nobody', p2: 'kane', names: [] });
+  assert.equal(host.matchId, 0);
+
+  const start = { t: 'start', m: 1, p1: 'kane', p2: 'meilin', names: ['HOSTY', 'GUESTY'] } as const;
+  host.beginMatch(1); guest.beginMatch(1);
+  const randomPlayer = (seed: number) => {
+    const r = rng(seed);
+    const acts = ['lp', 'hp', 'lk', 'hk', 'ult'] as const;
+    return () => ({ left: r() < 0.3, right: r() < 0.4, up: r() < 0.03, down: r() < 0.1, attack: r() < 0.15 ? acts[Math.floor(r() * 5)] : null });
+  };
+  const a = new NetMatchScene(host, { ...start, names: ['HOSTY', 'GUESTY'] }, () => {}, randomPlayer(11));
+  const b = new NetMatchScene(guest, { ...start, names: ['HOSTY', 'GUESTY'] }, () => {}, randomPlayer(22));
+  for (tick = 0; tick < 60 * 900 && !(a.match.over && b.match.over); tick++) {
+    toGuest.flush(); toHost.flush();
+    a.update(); b.update();
+  }
+  assert.ok(a.match.over && b.match.over, 'LAN match never finished');
+  a.update(); b.update(); // results screen frame: this is where each device saves its result
+  assert.equal(a.match.checksum(), b.match.checksum(), 'devices ended in different states');
+  assert.deepEqual(a.match.wins, b.match.wins);
+  assert.ok(!a.desync && !b.desync, 'desync detected');
+  assert.equal(game.profile.lan.w + game.profile.lan.l, 2, 'each device records its own LAN result');
+}
+
+console.log('selfcheck OK: hit rules, 20 moves, 5 CPU matches + records, training, local versus, LAN lockstep');

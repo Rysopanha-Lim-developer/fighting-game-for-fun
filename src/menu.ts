@@ -6,6 +6,7 @@ import { input, menuBack, menuDown, menuLeft, menuOk, menuRight, menuUp } from '
 import { MatchScene } from './match';
 import { saveProfile } from './profile';
 import { ROSTER } from './roster';
+import { VersusMenuScene } from './online';
 import { CharSelectScene, VERSUS_KEYS } from './select';
 import { chinatown } from './stage';
 
@@ -40,7 +41,7 @@ export class MenuScene implements Scene {
       sfx.select();
       switch (item) {
         case 'FIGHT': game.go(new CharSelectScene(toMenu)); break;
-        case 'VERSUS': game.go(new CharSelectScene(toMenu, 'versus')); break;
+        case 'VERSUS': game.go(new VersusMenuScene()); break;
         case 'DIFFICULTY': cycleDifficulty(1); break;
         case 'TRAINING': game.go(new CharSelectScene(toMenu, 'training')); break;
         case 'TUTORIAL': startTutorial(); break;
@@ -141,6 +142,9 @@ export class RecordsScene implements Scene {
       text(ctx, dif, 20, 131 + i * 9, { color: '#e8d8e0' });
       text(ctx, `${r.w}W ${r.l}L`, 110, 131 + i * 9, { color: '#f0c040' });
     });
+
+    text(ctx, 'LAN VERSUS', 20, 162, { color: '#80c8f0' });
+    text(ctx, `${p.lan.w}W ${p.lan.l}L`, 110, 162, { color: '#f0c040' });
 
     text(ctx, 'RECENT MATCHES', 170, 66, { color: '#80c8f0' });
     const name = (id: string) => ROSTER.find((d) => d.id === id)?.name ?? id;
