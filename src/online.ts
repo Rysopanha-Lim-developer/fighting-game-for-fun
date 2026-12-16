@@ -4,13 +4,13 @@ import { W } from './const';
 import { Fighter } from './fighter';
 import { game, type Scene } from './game';
 import { rect, text } from './gfx';
-import { input, menuBack, menuDown, menuLeft, menuOk, menuRight, menuUp } from './input';
+import { hint, input, menuBack, menuDown, menuNext, menuOk, menuPrev, menuUp, mouse, mouseMenu, type Rect } from './input';
 import { toMenu } from './menu';
 import { NetMatchScene, type Net, type StartMsg } from './net';
 import { hostGame, joinGame } from './peer';
 import { ROSTER } from './roster';
 import { STAGES } from './stage';
-import { backdrop, CharSelectScene, drawBig, drawRosterRow } from './select';
+import { backdrop, CharSelectScene, drawBig, drawRosterRow, rosterRects } from './select';
 
 const leaveTo = (net: Net) => () => { net.close(); toMenu(); };
 
@@ -20,10 +20,12 @@ export class VersusMenuScene implements Scene {
 
   update() {
     const n = this.items.length;
+    const m = mouseMenu(this.items.map((_, i): Rect => [W / 2 - 90, 67 + i * 22, 180, 16]), this.sel);
+    this.sel = m.sel;
     if (menuUp()) { this.sel = (this.sel + n - 1) % n; sfx.move(); }
     if (menuDown()) { this.sel = (this.sel + 1) % n; sfx.move(); }
     if (menuBack()) { sfx.back(); toMenu(); }
-    if (menuOk()) {
+    if (menuOk() || m.ok) {
       sfx.select();
       if (this.sel === 0) game.go(new CharSelectScene(toMenu, 'versus'));
       if (this.sel === 1) game.go(new HostScene());
@@ -43,7 +45,7 @@ export class VersusMenuScene implements Scene {
       ? ['TWO PLAYERS ON THIS KEYBOARD.', 'SEE CONTROLS FOR THE P1 / P2 KEYS.']
       : ['TWO DEVICES ON THE SAME WI-FI, BOTH OPEN THE GAME.', 'EACH PLAYER USES THE NORMAL KEYS (WASD + U I J K L).', 'THE FIRST HANDSHAKE NEEDS INTERNET (FREE PEERJS SERVER).'];
     tips.forEach((t, i) => text(ctx, t, W / 2, 150 + i * 11, { color: '#80c8f0', align: 'center' }));
-    text(ctx, 'W/S: MOVE   ENTER: SELECT   ESC: BACK', W / 2, 208, { color: '#806878', align: 'center' });
+    text(ctx, hint('W/S: MOVE   ENTER: SELECT   ESC: BACK', 'CLICK: SELECT   RIGHT-CLICK: BACK'), W / 2, 208, { color: '#806878', align: 'center' });
   }
 }
 
@@ -73,7 +75,7 @@ class HostScene implements Scene {
       text(ctx, 'AND TYPE THIS CODE', W / 2, 156, { color: '#80c8f0', align: 'center' });
     }
     statusLine(ctx, this.net, 100);
-    text(ctx, 'ESC: CANCEL', W / 2, 208, { color: '#806878', align: 'center' });
+    text(ctx, hint('ESC: CANCEL', 'RIGHT-CLICK: CANCEL'), W / 2, 208, { color: '#806878', align: 'center' });
   }
 }
 
@@ -84,7 +86,7 @@ class JoinScene implements Scene {
   update() {
     const net = this.net;
     if (net?.status === 'open') return game.go(new OnlineSelectScene(net));
-    if (input.pressed('Escape')) { // not menuBack(): Backspace edits the code here
+    if (input.pressed('Escape') || mouse.pressed(2)) { // not menuBack(): Backspace edits the code here
       sfx.back();
       net?.close();
       return game.go(new VersusMenuScene());
@@ -95,7 +97,7 @@ class JoinScene implements Scene {
       if (/^[A-Z0-9]$/.test(c) && this.code.length < 4) { this.code += c; this.net = null; sfx.move(); }
     }
     if (input.pressed('Backspace') && this.code) { this.code = this.code.slice(0, -1); this.net = null; }
-    if (input.pressed('Enter') && this.code.length === 4) { sfx.select(); this.net = joinGame(this.code); }
+    if ((input.pressed('Enter') || mouse.click(W / 2 - 70, 72, 140, 44)) && this.code.length === 4) { sfx.select(); this.net = joinGame(this.code); }
   }
 
   draw(ctx: CanvasRenderingContext2D) {
@@ -128,17 +130,20 @@ class OnlineSelectScene implements Scene {
       if (m.t === 'start' && !net.isHost) return game.go(new NetMatchScene(net, m, leaveTo(net)));
     }
     if (net.lost || net.status === 'error') {
-      if (input.pressed('Enter', 'Escape')) leaveTo(net)();
+      if (input.pressed('Enter', 'Escape') || mouse.pressed(0) || mouse.pressed(2)) leaveTo(net)();
       return;
     }
-    if (net.isHost && (menuUp() || menuDown())) {
+    const stageClick = net.isHost && mouse.click(W / 2 - 110, 176, 220, 12);
+    if (net.isHost && (menuUp() || menuDown() || stageClick)) {
       this.stage = (this.stage + (menuDown() ? 1 : STAGES.length - 1)) % STAGES.length;
       sfx.move();
     }
     if (!this.locked) {
-      if (menuLeft()) { this.sel = (this.sel + ROSTER.length - 1) % ROSTER.length; sfx.move(); }
-      if (menuRight()) { this.sel = (this.sel + 1) % ROSTER.length; sfx.move(); }
-      if (menuOk()) { this.locked = true; net.send({ t: 'pick', id: ROSTER[this.sel].id }); sfx.select(); }
+      const m = mouseMenu(rosterRects(34), this.sel);
+      this.sel = m.sel;
+      if (menuPrev()) { this.sel = (this.sel + ROSTER.length - 1) % ROSTER.length; sfx.move(); }
+      if (menuNext()) { this.sel = (this.sel + 1) % ROSTER.length; sfx.move(); }
+      if (menuOk() || m.ok) { this.locked = true; net.send({ t: 'pick', id: ROSTER[this.sel].id }); sfx.select(); }
       else if (menuBack()) { sfx.back(); leaveTo(net)(); }
     } else if (menuBack()) {
       this.locked = false;
@@ -172,13 +177,15 @@ class OnlineSelectScene implements Scene {
     const them = this.remotePick ? `${net.remoteName}: READY` : `${net.remoteName}: CHOOSING`;
     text(ctx, you, 20, 160, { size: 2, color: this.locked ? '#40d080' : '#f3e6b0' });
     text(ctx, them, W - 20, 160, { size: 2, color: this.remotePick ? '#40d080' : '#f3e6b0', align: 'right' });
-    const stageLine = net.isHost ? `STAGE: < ${STAGES[this.stage].name} >   (W/S)` : 'STAGE: THE HOST CHOOSES';
+    const stageLine = net.isHost ? `STAGE: < ${STAGES[this.stage].name} >   (${hint('W/S', 'CLICK')})` : 'STAGE: THE HOST CHOOSES';
     text(ctx, stageLine, W / 2, 180, { color: '#80c8f0', align: 'center' });
     if (this.locked && this.remotePick && !net.isHost) text(ctx, 'STARTING...', W / 2, 192, { align: 'center' });
     if (net.lost || net.status === 'error') {
       rect(ctx, 0, 176, W, 24, '#000');
       text(ctx, net.status === 'error' ? net.error : 'CONNECTION LOST. PRESS ENTER', W / 2, 184, { color: '#ff6050', align: 'center' });
     }
-    text(ctx, this.locked ? 'ESC: CHANGE FIGHTER' : 'A/D: CHOOSE   ENTER: LOCK IN   ESC: LEAVE', W / 2, 208, { color: '#806878', align: 'center' });
+    const keys = this.locked ? 'ESC: CHANGE FIGHTER' : 'A/D: CHOOSE   ENTER: LOCK IN   ESC: LEAVE';
+    const clicks = this.locked ? 'RIGHT-CLICK: CHANGE FIGHTER' : 'CLICK: LOCK IN   RIGHT-CLICK: LEAVE';
+    text(ctx, hint(keys, clicks), W / 2, 208, { color: '#806878', align: 'center' });
   }
 }

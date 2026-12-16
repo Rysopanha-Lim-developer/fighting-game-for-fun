@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Lantern Fist</title>
   <style>
-    html, body { margin: 0; height: 100%; background: #07060f; overflow: hidden; }
+    html, body { margin: 0; height: 100%; background: #07060f; overflow: hidden; user-select: none; }
+    /* the game draws its own pixel-art pointer */
+    html, body, canvas { cursor: none; }
     body { display: flex; align-items: center; justify-content: center; }
     canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
   </style>

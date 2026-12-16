@@ -8,7 +8,16 @@ A 1v1, 16-bit (SNES-era) style fighting game that runs in the browser. Eight ori
 
 ## How to play
 
-Needs **Node.js 20+** (any modern browser on Windows 11 or Ubuntu LTS).
+Needs **Node.js 20+** ([nodejs.org](https://nodejs.org), the LTS installer) and any modern browser, on Windows 11 or Ubuntu LTS.
+
+**1. Get the code:** with Git, or use GitHub's green **Code → Download ZIP** button and unzip it.
+
+```bash
+git clone https://github.com/Rysopanha-Lim-developer/fighting-game-for-fun.git
+cd fighting-game-for-fun
+```
+
+**2. Install and play** (in that folder):
 
 ```powershell
 npm install     # first time only: installs Vite + TypeScript
@@ -20,6 +29,19 @@ On Ubuntu the same commands work in a normal terminal (install Node with `nvm` o
 **LAN play without deploying:** on the host PC run `npm run host` (Vite listens on your Wi-Fi and prints a `Network:` address such as `http://192.168.1.20:5173`). The friend opens that address in their browser. Both devices need internet for the first handshake (free PeerJS server); after that, game data goes directly between the two devices. On Windows, allow Node through the firewall if asked.
 
 Other commands: `npm run build` (production build to `dist/`), `npm run preview` (serve that build), `npm test` (headless gameplay self-check).
+
+### Desktop app (native window, smoother)
+
+The same game in its own full-screen window (Electron, GPU-accelerated). It plays more smoothly than a browser tab, especially Firefox on Ubuntu/Wayland.
+
+```bash
+npm run app            # build and play
+npm run app:install    # Ubuntu: package it and add "Lantern Fist" to the app grid
+sudo sh electron/allow-sandbox.sh   # Ubuntu 24.04+, once: lets the icon start it (AppArmor rule)
+npm run app:win        # Windows installer in release/ (run on Windows)
+```
+
+F11 or Alt+Enter toggles full screen (remembered). Menu → QUIT closes it. F3 shows FPS and frame times. The desktop app keeps its own profile, separate from the browser's.
 
 ### Controls
 
@@ -35,6 +57,20 @@ Other commands: `npm run build` (production build to `dist/`), `npm run preview`
 | Esc | Pause |
 
 Menus: W/S or arrows to move, A/D to change, Enter to select, Esc to go back.
+
+### Mouse / touchpad (plays P1; mix freely with the keyboard)
+
+| Mouse | Action |
+|---|---|
+| Move the cursor | Your fighter walks toward it (cursor behind you = walk back / block) |
+| Cursor high above your head | Jump |
+| Cursor below the floor line | Crouch |
+| Left click / right click | Light punch / heavy punch |
+| Scroll down / scroll up | Light kick / heavy kick (one kick per swipe; side buttons work too) |
+| Middle click, double right-click, or both buttons | Ultimate |
+| Click the round clock | Pause |
+
+Menus: hover and click, scroll to move, right-click to go back. Pressing a move key stops mouse steering until you move the mouse again.
 
 **Versus mode (2 players, one keyboard):** both players share the keyboard, so P1 shifts left.
 

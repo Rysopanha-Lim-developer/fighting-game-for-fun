@@ -4,7 +4,7 @@ import { W } from './const';
 import type { Action, Intent } from './fighter';
 import { game, type Scene } from './game';
 import { rect, text } from './gfx';
-import { input, KEYS } from './input';
+import { input, KEYS, mouse } from './input';
 import { MatchScene, readIntent } from './match';
 import { recordLan } from './profile';
 import { ROSTER } from './roster';
@@ -119,7 +119,7 @@ export class NetMatchScene implements Scene {
     private net: Net,
     private start: StartMsg,
     private onLeave: () => void,
-    private readLocal: () => Intent = () => readIntent(KEYS.solo),
+    private readLocal: () => Intent = () => readIntent(KEYS.solo, net.isHost ? this.match.p1 : this.match.p2),
   ) {
     const def = (id: string) => ROSTER.find((d) => d.id === id)!;
     const stage = STAGES.find((s) => s.id === start.stage)!;
@@ -189,7 +189,7 @@ export class NetMatchScene implements Scene {
       this.recorded = true;
       if (game.profile) recordLan(game.profile, (this.match.wins[0] >= 2) === this.net.isHost);
     }
-    if (!this.ready && input.pressed('Enter', 'Space')) { this.ready = true; this.net.send({ t: 'rematch' }); sfx.select(); }
+    if (!this.ready && (input.pressed('Enter', 'Space') || mouse.pressed(0))) { this.ready = true; this.net.send({ t: 'rematch' }); sfx.select(); }
     if (input.pressed('Escape')) return this.leave();
     if (this.net.isHost && this.ready && this.remoteReady) {
       const s: StartMsg = { ...this.start, m: this.net.matchId + 1 };

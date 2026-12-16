@@ -1,7 +1,9 @@
 // Headless self-check: runs real game logic in Node (no canvas, no keyboard). Run: npm test
 import assert from 'node:assert/strict';
 
-(globalThis as any).addEventListener = () => {}; // input.ts listens for keys at import time
+// input.ts listens for keys and the mouse at import time: keep the handlers so test 8 can fake events
+const handlers: Record<string, (e: any) => void> = {};
+(globalThis as any).addEventListener = (type: string, fn: (e: any) => void) => { handlers[type] = fn; };
 
 const { Fighter } = await import('../src/fighter');
 const { ROSTER } = await import('../src/roster');
@@ -157,4 +159,44 @@ for (const cpu of ROSTER) {
   assert.equal(game.profile.lan.w + game.profile.lan.l, 2, 'each device records its own LAN result');
 }
 
-console.log(`selfcheck OK: hit rules, ${ROSTER.length * 5} moves, ${ROSTER.length + 1} CPU matches + records, training, local versus, LAN lockstep`);
+// 8. mouse play: the fighter walks toward the cursor, clicks/scroll attack, the ultimate needs a full meter
+{
+  const { input, mouseIntent } = await import('../src/input');
+  input.attachCanvas({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 384, height: 224 }) } as any);
+  let ts = 0;
+  const ev = (type: string, e: object = {}) => handlers[type]({ preventDefault() {}, timeStamp: (ts += 500), ...e });
+  const at = (x: number, y: number) => { ev('mousemove', { clientX: x - 20, clientY: y }); ev('mousemove', { clientX: x, clientY: y }); };
+  const step = () => input.endStep();
+  const me = new Fighter(ROSTER[0], 150, 1);
+
+  at(250, 170);
+  let it = mouseIntent(me);
+  assert.ok(it.right && !it.left && !it.up && !it.down, 'cursor ahead: walk forward');
+  at(60, 170); it = mouseIntent(me);
+  assert.ok(it.left && !it.right, 'cursor behind: walk back (block)');
+  at(152, 170); it = mouseIntent(me);
+  assert.ok(!it.left && !it.right, 'cursor on the fighter: stand still');
+  at(152, 60); assert.ok(mouseIntent(me).up, 'cursor high: jump');
+  at(152, 210); assert.ok(mouseIntent(me).down, 'cursor low: crouch');
+  handlers.keydown({ code: 'KeyD', key: 'd', repeat: false, preventDefault() {} });
+  assert.ok(!mouseIntent(me).down, 'a move key takes steering back from the mouse');
+  handlers.keyup({ code: 'KeyD' }); step();
+
+  const click = (button: number) => { ev('mousedown', { button, clientX: 152, clientY: 170 }); ev('mouseup', { button }); };
+  click(0); assert.equal(mouseIntent(me).attack, 'lp'); step();
+  assert.equal(mouseIntent(me).attack, null, 'a click attacks once');
+  click(2); assert.equal(mouseIntent(me).attack, 'hp'); step();
+  ev('wheel', { deltaY: 3, deltaMode: 0 }); assert.equal(mouseIntent(me).attack, 'lk'); step();
+  ev('wheel', { deltaY: 3, deltaMode: 0 }); step(); // same swipe: no second kick
+  assert.equal(mouseIntent(me).attack, null, 'one touchpad swipe = one kick');
+  ev('wheel', { deltaY: -100, deltaMode: 0 }); assert.equal(mouseIntent(me).attack, 'hk'); step();
+  click(1); assert.equal(mouseIntent(me).attack, null, 'no ultimate without meter'); step();
+  me.meter = 100;
+  click(1); assert.equal(mouseIntent(me).attack, 'ult', 'middle click = ultimate'); step();
+  for (let i = 0; i < 60; i++) step();
+  click(2); mouseIntent(me); step(); click(2);
+  assert.equal(mouseIntent(me).attack, 'ult', 'double right-click = ultimate');
+  step(); assert.equal(mouseIntent(me).attack, 'ult', 'the ultimate stays queued until the punch ends');
+}
+
+console.log(`selfcheck OK: hit rules, ${ROSTER.length * 5} moves, ${ROSTER.length + 1} CPU matches + records, training, local versus, LAN lockstep, mouse`);

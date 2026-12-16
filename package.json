@@ -2,19 +2,54 @@
   "name": "lantern-fist",
   "private": true,
   "version": "0.1.0",
+  "description": "Lantern Fist: a 16-bit style 1v1 fighting game",
+  "author": "Lim Rysopanha",
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "host": "vite --host",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "vite build --ssr tests/sim.ts --outDir .sim --emptyOutDir && node .sim/sim.js"
+    "test": "vite build --ssr tests/sim.ts --outDir .sim --emptyOutDir && node .sim/sim.js",
+    "app": "npm run build && electron .",
+    "app:dev": "node electron/dev.mjs",
+    "app:pack": "npm run build && electron-builder --linux dir",
+    "app:linux": "npm run build && electron-builder --linux AppImage deb",
+    "app:win": "npm run build && electron-builder --win nsis",
+    "app:install": "npm run app:pack && node electron/install-desktop.mjs"
   },
   "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.3"
-  },
-  "dependencies": {
+    "vite": "^8.4.3",
     "peerjs": "^1.5.5"
+  },
+  "build": {
+    "appId": "fun.lanternfist.game",
+    "productName": "Lantern Fist",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/main.cjs",
+      "electron/preload.cjs",
+      "electron/icon.png"
+    ],
+    "icon": "electron/icon.png",
+    "linux": {
+      "category": "Game",
+      "executableName": "lantern-fist",
+      "icon": "electron/icon.png"
+    },
+    "win": {
+      "icon": "electron/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "shortcutName": "Lantern Fist"
+    }
   }
 }

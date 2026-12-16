@@ -3,7 +3,7 @@ import { GROUND, W } from './const';
 import { Fighter, type FighterDef } from './fighter';
 import { game, type Scene } from './game';
 import { rect, text } from './gfx';
-import { menuBack, menuLeft, menuOk, menuRight } from './input';
+import { hint, menuBack, menuNext, menuOk, menuPrev, mouseMenu, type Rect } from './input';
 import { MatchScene } from './match';
 import { drawFighter } from './render';
 import { ROSTER } from './roster';
@@ -19,6 +19,9 @@ const ULT_DESC: Record<FighterDef['ult']['pose'], string> = {
   beam: 'FULL-SCREEN PALM BEAM',
   spin: 'SPINNING FLAME WHIRLWIND',
 };
+
+/** Where drawRosterRow puts each card, for mouse picking. */
+export const rosterRects = (y: number): Rect[] => ROSTER.map((_, i) => [7 + i * 46, y - 1, 46, 62]);
 
 /** One row of small fighter cards; `tag` puts a badge (e.g. P1, FOE) on a card. */
 export function drawRosterRow(
@@ -70,14 +73,16 @@ export class CharSelectScene implements Scene {
 
   update() {
     this.fighters.forEach((f) => f.t++);
-    if (menuLeft()) { this.sel = (this.sel + ROSTER.length - 1) % ROSTER.length; sfx.move(); }
-    if (menuRight()) { this.sel = (this.sel + 1) % ROSTER.length; sfx.move(); }
+    const m = mouseMenu(rosterRects(26), this.sel);
+    this.sel = m.sel;
+    if (menuPrev()) { this.sel = (this.sel + ROSTER.length - 1) % ROSTER.length; sfx.move(); }
+    if (menuNext()) { this.sel = (this.sel + 1) % ROSTER.length; sfx.move(); }
     if (menuBack()) {
       sfx.back();
       if (this.p1Pick) this.p1Pick = null;
       else this.toMenu();
     }
-    if (menuOk()) {
+    if (menuOk() || m.ok) {
       sfx.select();
       const me = ROSTER[this.sel];
       if (this.mode === 'versus') {
@@ -118,7 +123,7 @@ export class CharSelectScene implements Scene {
     text(ctx, 'ULTIMATE', 100, 170, { color: '#80c8f0' });
     text(ctx, d.ult.name, 100, 179, { size: 2, color: '#ff8040' });
     text(ctx, ULT_DESC[d.ult.pose], 100, 195, { color: '#e8d8e0' });
-    text(ctx, 'A/D: CHOOSE  ENTER: SELECT  ESC: BACK', W / 2, 218 - 1, { color: '#806878', align: 'center', shadow: null });
+    text(ctx, hint('A/D: CHOOSE  ENTER: SELECT  ESC: BACK', 'CLICK: SELECT  SCROLL: CHOOSE  RIGHT-CLICK: BACK'), W / 2, 218 - 1, { color: '#806878', align: 'center', shadow: null });
   }
 }
 
@@ -128,10 +133,12 @@ export class StageSelectScene implements Scene {
   constructor(private p1: FighterDef, private cpu: FighterDef, private toMenu: () => void, private versus = false) {}
 
   update() {
-    if (menuLeft()) { this.sel = (this.sel + STAGES.length - 1) % STAGES.length; sfx.move(); }
-    if (menuRight()) { this.sel = (this.sel + 1) % STAGES.length; sfx.move(); }
+    const m = mouseMenu(STAGES.map((_, i): Rect => [10 + i * 124, 58, 116, 80]), this.sel);
+    this.sel = m.sel;
+    if (menuPrev()) { this.sel = (this.sel + STAGES.length - 1) % STAGES.length; sfx.move(); }
+    if (menuNext()) { this.sel = (this.sel + 1) % STAGES.length; sfx.move(); }
     if (menuBack()) { sfx.back(); game.go(new CharSelectScene(this.toMenu, this.versus ? 'versus' : 'cpu')); }
-    if (menuOk()) {
+    if (menuOk() || m.ok) {
       const stage = STAGES[this.sel];
       sfx.select();
       game.go(new MatchScene({ p1: this.p1, p2: this.cpu, stage, versus: this.versus, onExit: this.toMenu }));
@@ -152,6 +159,6 @@ export class StageSelectScene implements Scene {
     });
     if (this.versus) VERSUS_KEYS.forEach((line, i) => text(ctx, line, W / 2, 162 + i * 11, { color: i ? '#80c8f0' : '#ff8070', align: 'center' }));
     else text(ctx, `DIFFICULTY: ${game.difficulty.toUpperCase()}`, W / 2, 178, { color: '#80c8f0', align: 'center' });
-    text(ctx, 'A/D: CHOOSE  ENTER: FIGHT!  ESC: BACK', W / 2, 208, { color: '#806878', align: 'center' });
+    text(ctx, hint('A/D: CHOOSE  ENTER: FIGHT!  ESC: BACK', 'CLICK: FIGHT!  RIGHT-CLICK: BACK'), W / 2, 208, { color: '#806878', align: 'center' });
   }
 }

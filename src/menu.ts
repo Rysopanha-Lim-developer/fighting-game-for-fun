@@ -2,7 +2,7 @@ import { sfx } from './audio';
 import { DIFFICULTIES, H, W } from './const';
 import { game, type Scene } from './game';
 import { rect, text } from './gfx';
-import { input, menuBack, menuDown, menuLeft, menuOk, menuRight, menuUp } from './input';
+import { hint, input, menuBack, menuDown, menuLeft, menuOk, menuRight, menuUp, mouse, mouseMenu, type Rect } from './input';
 import { MatchScene } from './match';
 import { saveProfile } from './profile';
 import { ROSTER } from './roster';
@@ -27,17 +27,27 @@ const cycleDifficulty = (dir: number) => {
   game.difficulty = DIFFICULTIES[(i + dir + DIFFICULTIES.length) % DIFFICULTIES.length];
 };
 
+/** Set by the desktop app's preload script (electron/preload.cjs); absent in a browser. */
+const native = (globalThis as { lanternNative?: { quit(): void } }).lanternNative;
+
+type MenuItem = 'FIGHT' | 'VERSUS' | 'DIFFICULTY' | 'TRAINING' | 'TUTORIAL' | 'CONTROLS' | 'RECORDS' | 'QUIT';
+const MENU: MenuItem[] = ['FIGHT', 'VERSUS', 'DIFFICULTY', 'TRAINING', 'TUTORIAL', 'CONTROLS', 'RECORDS', ...(native ? ['QUIT' as const] : [])];
+const GAP = native ? 13 : 15;
+const itemRect = (i: number): Rect => [W / 2 - 90, 102 + i * GAP - 2 - (GAP - 13) / 2, 180, GAP];
+
 export class MenuScene implements Scene {
   private static sel = 0; // remembered between visits
-  private items = ['FIGHT', 'VERSUS', 'DIFFICULTY', 'TRAINING', 'TUTORIAL', 'CONTROLS', 'RECORDS'] as const;
+  private items = MENU;
 
   update() {
     const n = this.items.length;
+    const m = mouseMenu(this.items.map((_, i) => itemRect(i)), MenuScene.sel);
+    MenuScene.sel = m.sel;
     const item = this.items[MenuScene.sel];
     if (menuUp()) { MenuScene.sel = (MenuScene.sel + n - 1) % n; sfx.move(); }
     if (menuDown()) { MenuScene.sel = (MenuScene.sel + 1) % n; sfx.move(); }
     if (item === 'DIFFICULTY' && (menuLeft() || menuRight())) { cycleDifficulty(menuRight() ? 1 : -1); sfx.move(); }
-    if (menuOk()) {
+    if (menuOk() || m.ok) {
       sfx.select();
       switch (item) {
         case 'FIGHT': game.go(new CharSelectScene(toMenu)); break;
@@ -47,6 +57,7 @@ export class MenuScene implements Scene {
         case 'TUTORIAL': startTutorial(); break;
         case 'CONTROLS': game.go(new ControlsScene()); break;
         case 'RECORDS': game.go(new RecordsScene()); break;
+        case 'QUIT': native?.quit(); break;
       }
     }
   }
@@ -62,11 +73,11 @@ export class MenuScene implements Scene {
     this.items.forEach((item, i) => {
       const sel = MenuScene.sel === i;
       const label = item === 'DIFFICULTY' ? `DIFFICULTY  < ${game.difficulty.toUpperCase()} >` : item;
-      const y = 102 + i * 15;
-      if (sel) rect(ctx, W / 2 - 90, y - 3, 180, 15, 'rgba(200,30,40,0.45)');
+      const y = 102 + i * GAP;
+      if (sel) rect(ctx, ...itemRect(i), 'rgba(200,30,40,0.45)');
       text(ctx, label, W / 2, y, { size: 2, color: sel ? '#ffd040' : '#a89098', align: 'center' });
     });
-    text(ctx, 'W/S: MOVE   A/D: CHANGE   ENTER: SELECT', W / 2, 212, { color: '#806878', align: 'center' });
+    text(ctx, hint('W/S: MOVE   A/D: CHANGE   ENTER: SELECT', 'CLICK: SELECT   SCROLL: MOVE'), W / 2, 212, { color: '#806878', align: 'center' });
   }
 }
 
@@ -83,15 +94,33 @@ const CONTROLS: [string, string][] = [
   ['ESC', 'PAUSE'],
 ];
 
+const MOUSE_CONTROLS: [string, string][] = [
+  ['MOVE MOUSE', 'YOUR FIGHTER WALKS TOWARD THE CURSOR'],
+  ['CURSOR HIGH', "JUMP  (WELL ABOVE YOUR FIGHTER'S HEAD)"],
+  ['CURSOR LOW', 'CROUCH  (BELOW THE FLOOR LINE)'],
+  ['CURSOR BEHIND', 'BLOCK  (AWAY FROM THE ENEMY)'],
+  ['LEFT CLICK', 'LIGHT PUNCH'],
+  ['RIGHT CLICK', 'HEAVY PUNCH'],
+  ['SCROLL DOWN', 'LIGHT KICK  (OR THE BACK SIDE BUTTON)'],
+  ['SCROLL UP', 'HEAVY KICK  (OR THE FORWARD SIDE BUTTON)'],
+  ['MIDDLE CLICK', 'ULTIMATE  (OR DOUBLE RIGHT-CLICK / BOTH BUTTONS)'],
+  ['CLICK CLOCK', 'PAUSE'],
+];
+
 export class ControlsScene implements Scene {
+  private page = mouse.active() ? 1 : 0;
+
   update() {
     if (menuBack() || input.pressed('Enter')) { sfx.back(); toMenu(); }
+    if (menuLeft() || menuRight() || mouse.pressed(0) || mouse.wheel()) { this.page ^= 1; sfx.move(); }
   }
 
   draw(ctx: CanvasRenderingContext2D) {
     dim(ctx, 0.8);
-    text(ctx, 'CONTROLS', W / 2, 12, { size: 3, color: '#ffd040', align: 'center' });
-    text(ctx, 'ESC: BACK', W - 8, 6, { color: '#806878', align: 'right' });
+    text(ctx, this.page ? 'MOUSE CONTROLS' : 'KEYBOARD CONTROLS', W / 2, 12, { size: 3, color: '#ffd040', align: 'center' });
+    text(ctx, hint('ESC: BACK', 'RIGHT-CLICK: BACK'), W - 8, 4, { color: '#806878', align: 'right' });
+    text(ctx, hint('A/D: SWITCH PAGE', 'CLICK: SWITCH PAGE'), 8, 4, { color: '#806878' });
+    if (this.page) return this.drawMouse(ctx);
     CONTROLS.forEach(([key, what], i) => {
       const y = 38 + i * 14;
       rect(ctx, 40, y - 3, 70, 11, '#3a1822');
@@ -103,12 +132,25 @@ export class ControlsScene implements Scene {
     text(ctx, 'VERSUS MODE (2 PLAYERS, ONE KEYBOARD):', W / 2, 200, { color: '#ff8070', align: 'center' });
     VERSUS_KEYS.forEach((line, i) => text(ctx, line, W / 2, 208 + i * 8, { color: '#e8d8e0', align: 'center', shadow: null }));
   }
+
+  private drawMouse(ctx: CanvasRenderingContext2D) {
+    MOUSE_CONTROLS.forEach(([key, what], i) => {
+      const y = 38 + i * 14;
+      rect(ctx, 40, y - 3, 70, 11, '#3a1822');
+      text(ctx, key, 75, y, { color: '#ffd040', align: 'center' });
+      text(ctx, what, 122, y, { color: '#e8d8e0' });
+    });
+    text(ctx, 'MOUSE AND KEYBOARD WORK TOGETHER: E.G. WASD TO MOVE, CLICKS TO HIT.', W / 2, 182, { color: '#80c8f0', align: 'center' });
+    text(ctx, 'PRESS A MOVE KEY AND THE MOUSE STOPS STEERING UNTIL YOU MOVE IT.', W / 2, 192, { color: '#80c8f0', align: 'center' });
+    text(ctx, 'MENUS: HOVER + CLICK, SCROLL TO MOVE, RIGHT-CLICK TO GO BACK.', W / 2, 204, { color: '#ff8070', align: 'center' });
+    text(ctx, 'VERSUS ON ONE KEYBOARD: THE MOUSE PLAYS FOR P1.', W / 2, 214, { color: '#e8d8e0', align: 'center', shadow: null });
+  }
 }
 
 export class RecordsScene implements Scene {
   update() {
-    if (menuBack() || input.pressed('Enter')) { sfx.back(); toMenu(); }
-    if (input.pressed('KeyR') && game.profile) {
+    if (menuBack() || input.pressed('Enter') || (mouse.pressed(0) && !mouse.inside(...RENAME))) { sfx.back(); toMenu(); }
+    if ((input.pressed('KeyR') || mouse.click(...RENAME)) && game.profile) {
       sfx.select();
       const p = game.profile;
       game.go(new NameEntryScene(p.username, (name) => {
@@ -155,11 +197,14 @@ export class RecordsScene implements Scene {
       text(ctx, `${m.score} ${name(m.fighter)} VS ${name(m.opponent)}`, 192, y, { color: '#e8d8e0' });
       text(ctx, m.difficulty.slice(0, 1).toUpperCase(), W - 14, y, { color: '#806878', align: 'right' });
     });
-    text(ctx, 'R: RENAME    ESC: BACK', W / 2, 210, { color: '#806878', align: 'center' });
+    if (mouse.inside(...RENAME)) rect(ctx, ...RENAME, 'rgba(200,30,40,0.45)');
+    text(ctx, hint('R: RENAME    ESC: BACK', 'CLICK HERE: RENAME    CLICK ELSEWHERE: BACK'), W / 2, 210, { color: '#806878', align: 'center' });
   }
 }
 
+const RENAME: Rect = [W / 2 - 100, 206, 200, 12];
 const NAME_MAX = 12;
+const CONFIRM: Rect = [W / 2 - 110, 165, 220, 16];
 
 export class NameEntryScene implements Scene {
   private name: string;
@@ -174,8 +219,8 @@ export class NameEntryScene implements Scene {
       if (/^[a-zA-Z0-9 _-]$/.test(ch) && this.name.length < NAME_MAX) { this.name += ch.toUpperCase(); sfx.move(); }
     }
     if (input.pressed('Backspace') && this.name) { this.name = this.name.slice(0, -1); sfx.back(); }
-    if (input.pressed('Enter') && this.name.trim()) { sfx.select(); this.onDone(this.name.trim()); }
-    if (input.pressed('Escape') && this.onCancel) { sfx.back(); this.onCancel(); }
+    if ((input.pressed('Enter') || mouse.click(...CONFIRM)) && this.name.trim()) { sfx.select(); this.onDone(this.name.trim()); }
+    if ((input.pressed('Escape') || mouse.pressed(2)) && this.onCancel) { sfx.back(); this.onCancel(); }
   }
 
   draw(ctx: CanvasRenderingContext2D) {
@@ -187,7 +232,9 @@ export class NameEntryScene implements Scene {
     const cursor = game.frame % 40 < 20 && this.name.length < NAME_MAX ? '_' : ' ';
     text(ctx, this.name + cursor, W / 2, 104, { size: 3, color: '#ffd040', align: 'center' });
     text(ctx, `LETTERS AND NUMBERS, UP TO ${NAME_MAX}`, W / 2, 132, { color: '#a89098', align: 'center' });
-    text(ctx, 'SAVED ONLY IN THIS BROWSER', W / 2, 142, { color: '#806878', align: 'center' });
-    text(ctx, this.onCancel ? 'ENTER: CONFIRM   ESC: CANCEL' : 'ENTER: CONFIRM', W / 2, 170, { size: 2, color: '#f3e6b0', align: 'center' });
+    text(ctx, native ? 'SAVED ON THIS COMPUTER' : 'SAVED ONLY IN THIS BROWSER', W / 2, 142, { color: '#806878', align: 'center' });
+    if (mouse.inside(...CONFIRM) && this.name.trim()) rect(ctx, ...CONFIRM, 'rgba(200,30,40,0.45)');
+    const ok = hint('ENTER: CONFIRM', 'CLICK HERE: CONFIRM');
+    text(ctx, this.onCancel ? `${ok}   ${hint('ESC', 'RIGHT-CLICK')}: CANCEL` : ok, W / 2, 170, { size: this.onCancel && mouse.active() ? 1 : 2, color: '#f3e6b0', align: 'center' });
   }
 }

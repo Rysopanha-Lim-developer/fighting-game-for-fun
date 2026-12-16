@@ -5,7 +5,7 @@ import { GROUND, H, STAGE_LEFT, STAGE_RIGHT, W } from './const';
 import { Fighter, overlap, type FighterDef, type Intent, type UltDef } from './fighter';
 import { game, type Scene } from './game';
 import { rect, text } from './gfx';
-import { input, KEYS, type KeyMap } from './input';
+import { hint, input, KEYS, mouse, mouseIntent, mouseMenu, type KeyMap, type Rect } from './input';
 import { recordMatch, saveProfile } from './profile';
 import { drawFighter } from './render';
 import type { Stage } from './stage';
@@ -29,14 +29,20 @@ export interface MatchOpts {
 
 const IDLE_INTENT: Intent = { left: false, right: false, up: false, down: false, attack: null };
 
-export function readIntent(k: KeyMap): Intent {
+/** Keyboard intent; pass `me` to also let the mouse drive that fighter (keys and mouse combine). */
+export function readIntent(k: KeyMap, me?: Fighter): Intent {
   const held = (codes: string[]) => input.down(...codes);
   const tap = (codes: string[]) => input.pressed(...codes);
+  const m = me ? mouseIntent(me) : IDLE_INTENT;
   return {
-    left: held(k.left), right: held(k.right), up: held(k.up), down: held(k.down),
-    attack: tap(k.lp) ? 'lp' : tap(k.hp) ? 'hp' : tap(k.lk) ? 'lk' : tap(k.hk) ? 'hk' : tap(k.ult) ? 'ult' : null,
+    left: held(k.left) || m.left, right: held(k.right) || m.right, up: held(k.up) || m.up, down: held(k.down) || m.down,
+    attack: tap(k.lp) ? 'lp' : tap(k.hp) ? 'hp' : tap(k.lk) ? 'lk' : tap(k.hk) ? 'hk' : tap(k.ult) ? 'ult' : m.attack,
   };
 }
+
+/** The round clock doubles as a pause button for mouse players. */
+const CLOCK: Rect = [W / 2 - 15, 6, 30, 18];
+const PAUSE_ITEMS: Rect[] = [0, 1].map((i) => [W / 2 - 70, 107 + i * 16, 140, 15]);
 
 export class MatchScene implements Scene {
   p1!: Fighter;
@@ -101,7 +107,7 @@ export class MatchScene implements Scene {
 
   update() {
     if (this.paused) return this.updatePause();
-    if (!this.opts.online && (this.phase === 'fight' || this.phase === 'intro') && input.pressed('Escape')) {
+    if (!this.opts.online && (this.phase === 'fight' || this.phase === 'intro') && (input.pressed('Escape') || mouse.click(...CLOCK))) {
       this.paused = true;
       this.pauseSel = 0;
       return;
@@ -120,7 +126,7 @@ export class MatchScene implements Scene {
         break;
       case 'fight':
         if (this.tut?.done) {
-          if (input.pressed('Enter', 'Space')) { sfx.select(); this.exit(); }
+          if (input.pressed('Enter', 'Space') || mouse.pressed(0)) { sfx.select(); this.exit(); }
           break;
         }
         this.updateFight();
@@ -136,8 +142,11 @@ export class MatchScene implements Scene {
         break;
       case 'over':
         if (this.opts.online) break; // NetMatchScene handles rematch/leave with the other device
-        if (input.pressed('Enter', 'Space')) { sfx.select(); game.go(new MatchScene(this.opts)); }
-        if (input.pressed('Escape')) { sfx.back(); this.exit(); }
+        { // the mouse waits a moment, so clicks mashed at the K.O. don't skip the results
+          const click = this.phaseT > 40;
+          if (input.pressed('Enter', 'Space') || (click && mouse.pressed(0))) { sfx.select(); game.go(new MatchScene(this.opts)); }
+          if (input.pressed('Escape') || (click && mouse.pressed(2))) { sfx.back(); this.exit(); }
+        }
         break;
     }
   }
@@ -150,7 +159,7 @@ export class MatchScene implements Scene {
     this.events = [];
     const vs = this.opts.versus;
     const [i1, i2] = this.opts.online ? this.netIntents : [
-      readIntent(vs ? KEYS.p1 : KEYS.solo),
+      readIntent(vs ? KEYS.p1 : KEYS.solo, p1), // the mouse drives P1
       vs ? readIntent(KEYS.p2) : this.tut ? this.tut.dummyIntent(p1, p2) : this.opts.training ? IDLE_INTENT : this.ai.intent(),
     ];
     p1.update(i1, p2);
@@ -252,9 +261,11 @@ export class MatchScene implements Scene {
   }
 
   private updatePause() {
-    if (input.pressed('ArrowUp', 'KeyW', 'ArrowDown', 'KeyS')) { this.pauseSel ^= 1; sfx.move(); }
-    if (input.pressed('Escape')) { this.paused = false; sfx.back(); }
-    if (input.pressed('Enter', 'Space', 'KeyU')) {
+    if (input.pressed('ArrowUp', 'KeyW', 'ArrowDown', 'KeyS') || mouse.wheel()) { this.pauseSel ^= 1; sfx.move(); }
+    if (input.pressed('Escape') || mouse.pressed(2) || mouse.click(...CLOCK)) { this.paused = false; sfx.back(); return; }
+    const m = mouseMenu(PAUSE_ITEMS, this.pauseSel);
+    this.pauseSel = m.sel;
+    if (input.pressed('Enter', 'Space', 'KeyU') || m.ok) {
       sfx.select();
       if (this.pauseSel === 0) this.paused = false;
       else this.exit();
@@ -432,7 +443,7 @@ export class MatchScene implements Scene {
       text(ctx, `${this.wins[0]} - ${this.wins[1]}`, W / 2, 118, { size: 2, align: 'center' });
       const p = game.profile;
       if (p && this.vsCpu) text(ctx, `${p.username} RECORD: ${p.wins}W - ${p.losses}L`, W / 2, 138, { color: '#80c8f0', align: 'center' });
-      if (this.phaseT % 60 < 40) text(ctx, 'ENTER: REMATCH    ESC: MENU', W / 2, 160, { size: 2, color: '#f3e6b0', align: 'center' });
+      if (this.phaseT % 60 < 40) text(ctx, hint('ENTER: REMATCH    ESC: MENU', 'CLICK: REMATCH   RIGHT-CLICK: MENU'), W / 2, 160, { size: 2, color: '#f3e6b0', align: 'center' });
     }
   }
 
@@ -448,16 +459,16 @@ export class MatchScene implements Scene {
     rect(ctx, 40, 71, W - 80, 1, '#d8a830');
     if (t.done) {
       text(ctx, 'TUTORIAL COMPLETE!', W / 2, 40, { size: 2, color: '#ffd040', align: 'center' });
-      if (game.frame % 60 < 40) text(ctx, 'PRESS ENTER TO GO TO THE MENU', W / 2, 58, { color: '#f3e6b0', align: 'center' });
+      if (game.frame % 60 < 40) text(ctx, hint('PRESS ENTER TO GO TO THE MENU', 'CLICK TO GO TO THE MENU'), W / 2, 58, { color: '#f3e6b0', align: 'center' });
       return;
     }
     const s = t.current;
     text(ctx, `STEP ${t.step + 1}/${t.total}`, 46, 38, { color: '#a89098' });
     text(ctx, s.title, W / 2, 40, { size: 2, color: t.flash > 0 ? '#ffffff' : '#ffd040', align: 'center' });
-    text(ctx, s.hint, W / 2, 55, { color: '#f3e6b0', align: 'center' });
+    text(ctx, hint(s.hint, s.mouse), W / 2, 55, { color: '#f3e6b0', align: 'center' });
     rect(ctx, W / 2 - 50, 64, 100, 4, '#2a1828');
     rect(ctx, W / 2 - 50, 64, Math.round((100 * t.progress) / s.need), 4, '#40d080');
-    text(ctx, 'ESC: SKIP', W - 46, 38, { color: '#806878', align: 'right' });
+    text(ctx, hint('ESC: SKIP', 'CLOCK: PAUSE / SKIP'), W - 46, 38, { color: '#806878', align: 'right' });
   }
 
   private drawTraining(ctx: CanvasRenderingContext2D) {
@@ -466,8 +477,8 @@ export class MatchScene implements Scene {
       return;
     }
     this.ultBanner(ctx);
-    text(ctx, 'TRAINING: ENDLESS HP, ULTIMATE ALWAYS READY (L)', W / 2, 34, { color: '#80c8f0', align: 'center' });
-    text(ctx, 'ESC: MENU', W / 2, 44, { color: '#806878', align: 'center' });
+    text(ctx, hint('TRAINING: ENDLESS HP, ULTIMATE ALWAYS READY (L)', 'TRAINING: ENDLESS HP, ULTIMATE ALWAYS READY (MIDDLE-CLICK)'), W / 2, 34, { color: '#80c8f0', align: 'center' });
+    text(ctx, hint('ESC: MENU', 'CLICK THE CLOCK: MENU'), W / 2, 44, { color: '#806878', align: 'center' });
   }
 
   private drawPause(ctx: CanvasRenderingContext2D) {

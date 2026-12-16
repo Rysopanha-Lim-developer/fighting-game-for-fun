@@ -11,7 +11,7 @@ const GLYPHS: Record<string, string> = {
   '0': '111101101101111', '1': '010110010010111', '2': '110001010100111', '3': '110001010001110',
   '4': '101101111001001', '5': '111100110001110', '6': '011100111101111', '7': '111001010010010',
   '8': '111101111101111', '9': '111101111001110',
-  ' ': '000000000000000', '!': '010010010000010', '.': '000000000000010', ',': '000000000010100',
+  ' ': '000000000000000', '_': '000000000000111', '!': '010010010000010', '.': '000000000000010', ',': '000000000010100',
   ':': '000010000010000', ';': '000010000010100', '-': '000000111000000', '/': '001001010100100', '<': '001010100010001',
   '>': '100010001010100', '?': '110001010000010', "'": '010010000000000', '"': '101101000000000', '(': '010100100100010',
   ')': '010001001001010', '+': '000010111010000', '%': '101001010100101', '=': '000111000111000',
@@ -35,19 +35,35 @@ function glyphs(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, 
   }
 }
 
+// Each distinct label is drawn once into a small canvas and reused: one drawImage per label
+// instead of a fillRect per font pixel (menus have thousands of those every frame).
+const textCache = new Map<string, HTMLCanvasElement>();
+
+function textImage(s: string, size: number, color: string, shadow: string | null) {
+  const key = `${s}\u0000${size}\u0000${color}\u0000${shadow}`;
+  let c = textCache.get(key);
+  if (c) return c;
+  if (textCache.size > 600) textCache.clear(); // labels with live numbers keep changing
+  const off = shadow ? Math.max(1, Math.round(size / 3)) : 0; // full-size offsets make big text unreadable
+  c = document.createElement('canvas');
+  c.width = Math.max(1, textWidth(s, size) + off);
+  c.height = 5 * size + off;
+  const g = c.getContext('2d')!;
+  if (shadow) { g.fillStyle = shadow; glyphs(g, s, off, off, size); }
+  g.fillStyle = color;
+  glyphs(g, s, 0, 0, size);
+  textCache.set(key, c);
+  return c;
+}
+
 export function text(ctx: CanvasRenderingContext2D, str: string, x: number, y: number, o: TextOpts = {}) {
   const s = str.toUpperCase();
+  if (!s.trim()) return;
   const size = o.size ?? 1;
   const w = textWidth(s, size);
   const left = Math.round(o.align === 'center' ? x - w / 2 : o.align === 'right' ? x - w : x);
   const shadow = o.shadow === undefined ? '#000' : o.shadow;
-  if (shadow) {
-    ctx.fillStyle = shadow;
-    const off = Math.max(1, Math.round(size / 3)); // full-size offsets make big text unreadable
-    glyphs(ctx, s, left + off, Math.round(y) + off, size);
-  }
-  ctx.fillStyle = o.color ?? '#fff';
-  glyphs(ctx, s, left, Math.round(y), size);
+  ctx.drawImage(textImage(s, size, o.color ?? '#fff', shadow), left, Math.round(y));
 }
 
 export function rect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string) {
